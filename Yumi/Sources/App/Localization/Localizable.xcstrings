@@ -14694,6 +14694,16 @@
           }
         }
       }
+    },
+    "Yumi réagit quand le Mac chauffe ou rame": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yumi reacts when the Mac runs hot or slow"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
