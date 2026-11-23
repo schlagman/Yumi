@@ -968,6 +968,12 @@ final class ClaudeTaskMirror {
         return openSession(featuredID.value)
     }
 
+    /// The session a dropped file can be given to: the one the pill shows. Nil when none runs.
+    static var fileTarget: SessionOrigin? {
+        guard let featuredID, let origin = origins[featuredID], SessionHost.bundleID(for: origin) != nil else { return nil }
+        return origin
+    }
+
     /// Opens the island on the Claude Code sessions: on the pending approval if there is one.
     func show() {
         state.setFocus(Self.taskID)
