@@ -11,11 +11,16 @@ final class ClaudeCodeModule: YumiModule {
     private var board = SessionBoard()
     /// Wakes the module when a finished session leaves the list.
     private var departure: Task<Void, Never>?
+    /// Looks every minute for the sessions the Claude app archived, while one of them is listed.
+    private var archiveWatch: Task<Void, Never>?
     private var rowObserver: NSObjectProtocol?
     private var openedObserver: NSObjectProtocol?
+    private var closedObserver: NSObjectProtocol?
     private var onChange: (@MainActor () -> Void)?
     /// Shows the sessions in the island (the pending approval if there is one).
     private let onShow: @MainActor () -> Void
+    /// Ends a session in the store, as its `SessionEnd` hook would.
+    private let onClose: @MainActor (SessionID) -> Void
 
     /// True when Claude Code is on the Mac but Yumi's hooks are not in its settings: Yumi sees
     /// no session. Read when the module starts and after each install.
@@ -24,9 +29,11 @@ final class ClaudeCodeModule: YumiModule {
     private let onInstallHooks: @MainActor () -> Void
     private var missing = false
 
-    init(onShow: @escaping @MainActor () -> Void, hooksMissing: @escaping @MainActor () -> Bool = { false },
+    init(onShow: @escaping @MainActor () -> Void, onClose: @escaping @MainActor (SessionID) -> Void = { _ in },
+         hooksMissing: @escaping @MainActor () -> Bool = { false },
          onInstallHooks: @escaping @MainActor () -> Void = {}) {
         self.onShow = onShow
+        self.onClose = onClose
         self.hooksMissing = hooksMissing
         self.onInstallHooks = onInstallHooks
     }
@@ -73,10 +80,16 @@ final class ClaudeCodeModule: YumiModule {
             guard let id = note.userInfo?["session"] as? String else { return }
             MainActor.assumeIsolated { self?.seen(id) }
         }
+        closedObserver = NotificationCenter.default.addObserver(forName: Self.sessionClosed, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.userInfo?["session"] as? String else { return }
+            MainActor.assumeIsolated { self?.close(id) }
+        }
     }
 
     /// Posted with the session's id (`"session"`) when Yumi brings a session forward from outside the module.
     static let sessionOpened = Notification.Name("app.yumi.claude-session-opened")
+    /// Posted with the session's id (`"session"`) when the person closes a session in the island.
+    static let sessionClosed = Notification.Name("app.yumi.claude-session-closed")
 
     func stop() {
         onChange = nil
@@ -85,11 +98,15 @@ final class ClaudeCodeModule: YumiModule {
         chat = nil
         departure?.cancel()
         departure = nil
+        archiveWatch?.cancel()
+        archiveWatch = nil
         ClaudeSessionJournals.shared.onChange = nil
         if let rowObserver { NotificationCenter.default.removeObserver(rowObserver) }
         rowObserver = nil
         if let openedObserver { NotificationCenter.default.removeObserver(openedObserver) }
         openedObserver = nil
+        if let closedObserver { NotificationCenter.default.removeObserver(closedObserver) }
+        closedObserver = nil
     }
 
     func receive(_ event: YumiEvent, sessions: [SessionID: Session]) {
@@ -100,7 +117,33 @@ final class ClaudeCodeModule: YumiModule {
         // A journal lives as long as its session is in the list (a finished one, a moment more)
         ClaudeSessionJournals.shared.keep(only: Set(board.rows().map(\.id)))
         scheduleDeparture()
+        watchArchives()
         onChange?()
+    }
+
+    /// The person closed the session in Yumi, or the Claude app archived it: it leaves the list
+    /// at once and the store ends it. Its next hook, if it has one, brings it back.
+    private func close(_ id: String) {
+        board.forget(id)
+        onClose(SessionID(id))
+        onChange?()
+    }
+
+    /// Closing a session in the Claude app sends no hook: its file says so. Checked every minute
+    /// while a session of the app is listed, never in filming mode (nothing personal is read).
+    private func watchArchives() {
+        guard archiveWatch == nil, !StudioMode.isOn, sessions.contains(where: { $0.origin?.hostSessionID.isEmpty == false }) else { return }
+        archiveWatch = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(60), tolerance: .seconds(15))
+                guard !Task.isCancelled, let self else { return }
+                let hosted = self.sessions.compactMap { session in
+                    session.origin.flatMap { $0.hostSessionID.isEmpty ? nil : (session.id.value, $0.hostSessionID) }
+                }
+                guard !hosted.isEmpty else { return self.archiveWatch = nil }
+                for (id, host) in hosted where ClaudeAppCard.isArchived(host) { self.close(id) }
+            }
+        }
     }
 
     /// A finished session leaves the list on its own, without waiting for another event.

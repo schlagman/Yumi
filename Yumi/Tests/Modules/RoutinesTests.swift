@@ -57,6 +57,24 @@ private func report(_ fields: [String: Any]) -> Data {
         #expect(ClaudeAppCard.decode(card(["scheduledTaskId": "../secret"]))?.routine == nil)
     }
 
+    @Test func aSessionClosedInTheAppIsSeenArchivedFromItsFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("yumi-archive-\(UUID().uuidString)")
+        let space = folder.appendingPathComponent("account/space")
+        try FileManager.default.createDirectory(at: space, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let open = "local_00000000-0000-0000-0000-000000000001"
+        let link = "local_00000000-0000-0000-0000-000000000002"
+        try card(["isArchived": true]).write(to: space.appendingPathComponent(runID + ".json"))
+        try card(["sessionId": open, "isArchived": false]).write(to: space.appendingPathComponent(open + ".json"))
+        try FileManager.default.createSymbolicLink(at: space.appendingPathComponent(link + ".json"),
+                                                   withDestinationURL: space.appendingPathComponent(runID + ".json"))
+        #expect(ClaudeAppCard.isArchived(runID, in: folder))
+        #expect(!ClaudeAppCard.isArchived(open, in: folder))
+        #expect(!ClaudeAppCard.isArchived(link, in: folder))
+        #expect(!ClaudeAppCard.isArchived("local_00000000-0000-0000-0000-000000000009", in: folder))
+        #expect(!ClaudeAppCard.isArchived("../space/" + runID, in: folder))
+    }
+
     @Test func somethingElseIsNil() {
         #expect(ClaudeAppCard.decode(Data("pas du json".utf8)) == nil)
         #expect(ClaudeAppCard.decode(card(["sessionId": "abc"])) == nil)

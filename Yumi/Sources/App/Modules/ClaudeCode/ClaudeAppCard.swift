@@ -35,6 +35,26 @@ struct ClaudeAppCard: Equatable, Sendable {
                              needsAction: summary?["needs_action"] as? Bool ?? false)
     }
 
+    /// The person closed the session in the app's list (`isArchived`): the app ends it without a
+    /// hook. Reads only the head of the file, where the field sits (within 6 KB in every file seen).
+    /// False when the id, the file or the field is not found.
+    static func isArchived(_ sessionID: String, in folder: URL = folder) -> Bool {
+        guard sessionID.wholeMatch(of: /local_[0-9a-f-]{36}/) != nil else { return false }
+        let files = FileManager.default
+        for account in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            for space in (try? files.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)) ?? [] {
+                let url = space.appendingPathComponent(sessionID + ".json")
+                // A link is never followed, nor anything that is not a file (a pipe would block)
+                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                      let handle = try? FileHandle(forReadingFrom: url) else { continue }
+                defer { try? handle.close() }
+                let head = String(decoding: (try? handle.read(upToCount: 16_384)) ?? Data(), as: UTF8.self)
+                return head.contains(/"isArchived"\s*:\s*true/)
+            }
+        }
+        return false
+    }
+
     /// A file already looked at: its date, and the run it holds (nil when it holds none).
     struct Seen: Equatable, Sendable {
         var modified: Date

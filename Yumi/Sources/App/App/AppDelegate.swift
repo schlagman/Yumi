@@ -286,6 +286,7 @@ final class YumiCore {
             if state.userName != book.name { state.userName = book.name }
         }
         let claudeCode = ClaudeCodeModule(onShow: { mirror.show() },
+                                          onClose: { [ingress] in ingress.post(.sessionEnded($0)) },
                                           hooksMissing: { EngineFactory.hasClaudeCode && !HookServer.hooksInstalled() },
                                           onInstallHooks: { IslandActions.openSettings(.claudeCode) })
         let agenda = AgendaModule()

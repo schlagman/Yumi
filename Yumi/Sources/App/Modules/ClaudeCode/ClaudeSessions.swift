@@ -290,6 +290,14 @@ struct SessionBoard: Equatable, Sendable {
         departed[key] = entry.phase
     }
 
+    /// The person closed the session, or the Claude app archived it: it leaves the list at once,
+    /// without the moment a closed session stays, and comes back only if it does something else.
+    mutating func forget(_ id: String) {
+        let key = SessionID(id)
+        guard let entry = seen.removeValue(forKey: key), !entry.closed else { return }
+        departed[key] = entry.phase
+    }
+
     /// The sessions to list, the ones waiting for something first.
     /// - Parameter journals: what each session is working on (ClaudeSessionJournals), by session id.
     func rows(now: Date = .now, journals: [String: SessionJournal] = [:]) -> [ModuleRow] {

@@ -653,5 +653,9 @@ Validé avec l'auteur le 19 novembre 2026, pour qui garde une dizaine de session
   - « Voir » ouvre la tête de la file. L'île repliée dit « N sessions à voir », au-dessus d'une session qui travaille, sous un accord ou le chat.
   - Limite assumée : une session lue directement dans l'app Claude, sans réponse, reste « à voir ».
 - **Les sessions annexes** suivent leur session mère, précédées de « ↳ ». La famille prend la place de son membre le plus urgent.
+- **Fermer une session** (27 novembre 2026). L'app Claude n'envoie pas `SessionEnd` quand on y ferme une session : elle restait dans Yumi jusqu'aux 12 h de silence.
+  - « Fermer », à côté de « Ouvrir Claude » dans la fiche Claude Code, retire la session choisie tout de suite (sans les 90 s) et la termine dans le store comme son hook `SessionEnd`. Son prochain hook la ramène.
+  - Une session archivée dans l'app Claude part seule : Yumi lit `isArchived` dans les 16 premiers Ko de sa fiche (le champ est dans les 6 premiers Ko de toutes les fiches vues), chaque minute tant qu'une session de l'app est listée, jamais en mode tournage. Lien et fichier spécial jamais suivis.
+  - Limite assumée : une session supprimée dans l'app (fiche disparue) n'est pas détectée, pour ne pas fermer à tort les sessions d'une autre version de l'app rangées ailleurs. « Fermer » ou les 12 h la retirent.
 - **Écartée : la jauge du forfait.** Claude Code ne la donne qu'à sa barre d'état et à l'app Claude, et aucun hook ne la transmet. Lire le jeton de Claude Code dans le trousseau pour interroger l'API d'utilisation reviendrait à prendre le secret d'une autre app. À rouvrir si un hook expose `rate_limits`.
 
