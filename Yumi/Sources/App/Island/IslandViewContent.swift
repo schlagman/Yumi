@@ -163,6 +163,12 @@ struct IslandOpenLayer: View {
                             }
                         }
                     }
+                    // A session done with leaves Yumi; it comes back if it does something else
+                    TextButton(label: loc("Fermer")) {
+                        NotificationCenter.default.post(name: ClaudeCodeModule.sessionClosed, object: nil, userInfo: ["session": chosen.id])
+                        IslandActions.tap()
+                    }
+                    .fixedSize()
                     if let action = chosen.action {
                         TextButton(label: chosen.actionLabel ?? loc("Ouvrir le terminal")) { IslandActions.row(IslandModel.agentModuleID, action) }
                             .fixedSize()

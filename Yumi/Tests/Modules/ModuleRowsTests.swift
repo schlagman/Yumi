@@ -141,6 +141,34 @@ import Foundation
         #expect(board.rows(now: start.addingTimeInterval(10 + SessionBoard.keepFinished)).isEmpty)
     }
 
+    @Test func aSessionThePersonClosesLeavesAtOnceAndComesBackOnlyIfItDoesSomethingElse() {
+        var board = SessionBoard()
+        let failed = session("a", "yumi", recency: 1) { $0.status = .errored; $0.isTurnActive = false }
+        let other = session("b", "site", recency: 2) { $0.activity = .thinking }
+        board.update([failed, other], now: start)
+        board.forget("a")
+        #expect(board.rows(now: start).map(\.title) == ["site"])
+        // The store has not ended it yet: the same state does not bring it back.
+        board.update([failed, other], now: start.addingTimeInterval(5))
+        #expect(board.rows(now: start.addingTimeInterval(5)).map(\.title) == ["site"])
+        // Ended in the store: no "terminée" line for the moment a closed session stays.
+        board.update([other], now: start.addingTimeInterval(10))
+        #expect(board.rows(now: start.addingTimeInterval(10)).map(\.title) == ["site"])
+        #expect(board.nextDeparture(now: start.addingTimeInterval(10)) == nil)
+        // Its next hook brings it back.
+        let again = session("a", "yumi", recency: 3) { $0.activity = .thinking }
+        board.update([again, other], now: start.addingTimeInterval(20))
+        #expect(Set(board.rows(now: start.addingTimeInterval(20)).map(\.title)) == ["yumi", "site"])
+    }
+
+    @Test func closingASessionAlreadyEndedTakesItsLineAway() {
+        var board = SessionBoard()
+        board.update([session("a", "yumi", recency: 1) { $0.activity = .thinking }], now: start)
+        board.update([], now: start.addingTimeInterval(10))
+        board.forget("a")
+        #expect(board.rows(now: start.addingTimeInterval(20)).isEmpty)
+    }
+
     @Test func theFoldedIslandCountsTheSessionsAndNamesTheOneWaiting() {
         let approval = session("c", "api", recency: 3) {
             $0.activity = .requestingPermission(PermissionRequest(tool: "Bash")); $0.status = .waitingForUser
