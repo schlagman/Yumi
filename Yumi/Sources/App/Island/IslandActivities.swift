@@ -204,9 +204,11 @@ struct WaveBars: View {
     }
 }
 
-/// `.prog` and `.times`: the bar of a track or of a timer, with a label at each end.
+/// `.prog` and `.times`: the bar of a track or of a timer, with a label at each end. A track's
+/// bar follows a click or a drag, the time under the pointer on the left.
 struct ActProgress: View {
     let progress: ModuleProgress
+    @State private var dragging: Double?
 
     var body: some View {
         VStack(spacing: 3) {
@@ -214,13 +216,15 @@ struct ActProgress: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.16))
                     Capsule().fill(.white)
-                        .frame(width: geo.size.width * min(1, max(0, progress.fraction)))
+                        .frame(width: geo.size.width * (dragging ?? min(1, max(0, progress.fraction))))
                         .animation(.linear(duration: 0.5), value: progress.fraction)
                 }
+                .scaleEffect(y: dragging == nil ? 1 : 1.6)
+                .animation(.easeOut(duration: 0.15), value: dragging == nil)
             }
             .frame(height: 4)
             HStack {
-                Text(progress.leading)
+                Text(progress.leading(dragging: dragging))
                 Spacer()
                 Text(progress.trailing)
             }
@@ -229,6 +233,50 @@ struct ActProgress: View {
             .foregroundStyle(IslandTheme.faint)
         }
         .padding(.top, 5)
+        // The labels and the space above the bar take the pointer too: a bar 4 points high is hard to catch
+        .seeking(progress, dragging: $dragging)
+    }
+}
+
+extension View {
+    /// A click or a drag along this view moves in the track `progress` shows: `dragging` follows
+    /// the pointer (0 to 1 of the view's width), and the track goes there once the button is let
+    /// go. Nothing for a bar that cannot be moved (no length).
+    func seeking(_ progress: ModuleProgress, dragging: Binding<Double?>) -> some View {
+        modifier(Seeking(progress: progress, dragging: dragging))
+    }
+}
+
+private struct Seeking: ViewModifier {
+    let progress: ModuleProgress
+    @Binding var dragging: Double?
+    @State private var width: CGFloat = 1
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let length = progress.length {
+            content
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { dragging = fraction(at: $0.location.x) }
+                    .onEnded { seek(to: fraction(at: $0.location.x)) })
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(loc("Position dans le morceau"))
+                .accessibilityValue(progress.leading)
+                // Ten seconds per step
+                .accessibilityAdjustableAction { direction in
+                    seek(to: progress.fraction + (direction == .increment ? 10 : -10) / length)
+                }
+        } else {
+            content
+        }
+    }
+
+    private func fraction(at x: CGFloat) -> Double { Double(min(max(x / width, 0), 1)) }
+
+    private func seek(to fraction: Double) {
+        NotificationCenter.default.post(name: .musicSeek, object: nil, userInfo: ["fraction": min(max(fraction, 0), 1)])
+        dragging = nil
     }
 }
 

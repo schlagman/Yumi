@@ -162,6 +162,8 @@ private struct WeatherTile: View {
 private struct MusicTile: View {
     let module: ModuleSnapshot
     let large: Bool
+    /// Where the pointer is on the playback bar, while it moves it.
+    @State private var dragging: Double?
 
     private var playing: Bool { module.live.map { $0.priority >= ModuleLivePriority.activity } ?? false }
 
@@ -215,7 +217,12 @@ private struct MusicTile: View {
                 lyrics(Array(module.lyrics.prefix(count)))
             }
             if let progress = module.progress {
-                ProgressLine(fraction: progress.fraction, color: .white)
+                ProgressLine(fraction: dragging ?? progress.fraction, color: .white)
+                    .scaleEffect(y: dragging == nil ? 1 : 1.6)
+                    // Caught four points above and below the line, without moving what surrounds it
+                    .padding(.vertical, 4)
+                    .seeking(progress, dragging: $dragging)
+                    .padding(.vertical, -4)
             }
             HStack(spacing: 6) {
                 TileButton(symbol: "backward.fill", label: loc("Précédent")) { IslandActions.module(module.id, "previous") }

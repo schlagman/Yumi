@@ -38,13 +38,19 @@ final class LockScreenMusic {
     }
 
     private static func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // The island's panel: a click lands on the bar or a button at once, and the keyboard stays
+        // with the password field (only a text field would take it)
+        let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.becomesKeyOnlyIfNeeded = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.isReleasedWhenClosed = false
-        panel.level = .screenSaver
+        // The shield's own level, where other apps put the lock-screen controls that answer: at the
+        // screen saver's level the card showed above the lock screen, but its bar did not answer
+        panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: LockScreenMusicView(state: .shared))
         return panel
     }
@@ -147,29 +153,19 @@ private struct LockScreenMusicView: View {
                         }
                         .frame(height: dragging == nil ? 4 : 7)
                         .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                        // A click or a drag along the bar moves in the track, once the finger is lifted
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { dragging = min(max($0.location.x / geometry.size.width, 0), 1) }
-                            .onEnded { value in
-                                let fraction = min(max(value.location.x / geometry.size.width, 0), 1)
-                                NotificationCenter.default.post(name: .musicSeek, object: nil, userInfo: ["fraction": fraction])
-                                dragging = nil
-                            })
                         .animation(.easeOut(duration: 0.15), value: dragging == nil)
                     }
                     .frame(height: 16)
-                    .accessibilityElement()
-                    .accessibilityLabel(loc("Position dans le morceau"))
-                    .accessibilityValue(progress.leading)
                     HStack {
-                        Text(verbatim: progress.leading)
+                        Text(verbatim: progress.leading(dragging: dragging))
                         Spacer()
                         Text(verbatim: progress.trailing)
                     }
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .opacity(0.65)
                 }
+                // A click or a drag along the bar or its times moves in the track, once the finger is lifted
+                .seeking(progress, dragging: $dragging)
             }
             // No controls: Yumi cannot drive this player, so no buttons either
             if !live.controls.isEmpty {
