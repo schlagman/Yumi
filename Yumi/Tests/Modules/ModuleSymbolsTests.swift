@@ -116,7 +116,13 @@ import Foundation
     @Test func musicProgressNeedsADurationAndAPosition() {
         #expect(MusicSummary.snapshot(lueur, canControl: true).progress == nil)
         #expect(MusicSummary.snapshot(lueur, canControl: true, position: 112).progress
+                == ModuleProgress(fraction: 112.0 / 194.0, leading: "1:52", trailing: "3:14", length: 194))
+        // A player Yumi cannot drive (the App Store build): a bar that cannot be moved
+        #expect(MusicSummary.snapshot(lueur, canControl: false, position: 112).progress
                 == ModuleProgress(fraction: 112.0 / 194.0, leading: "1:52", trailing: "3:14"))
+        // Moved to 47 % of 3:14, the label says 1:31 while the pointer is there
+        #expect(ModuleProgress(fraction: 0, leading: "0:00", trailing: "3:14", length: 194).leading(dragging: 0.47) == "1:31")
+        #expect(ModuleProgress(fraction: 0, leading: "0:00", trailing: "3:14").leading(dragging: 0.47) == "0:00")
         // A position past the end (a late report) stops at the end.
         #expect(MusicSummary.snapshot(lueur, canControl: true, position: 500).progress?.fraction == 1)
         var unknown = lueur

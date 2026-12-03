@@ -106,6 +106,8 @@ struct ModuleProgress: Equatable, Sendable {
     var leading: String
     /// Right label: "3:14".
     var trailing: String
+    /// Seconds the whole bar stands for, when a click or a drag can move in it (a track Yumi drives).
+    var length: TimeInterval? = nil
 }
 
 /// Something happening now, small enough for the folded island.
@@ -170,7 +172,7 @@ extension Notification.Name {
     /// Posted by the first launch with the modules of the profiles the person chose.
     /// userInfo: ["modules": [String]]. Applied only while the modules were never chosen.
     static let profilesChosen = AppIdentity.notification("profilesChosen")
-    /// Posted by the lock screen when its playback bar is moved.
+    /// Posted by the island and the lock screen when a playback bar is moved.
     /// userInfo: ["fraction": Double (0 to 1, of the track's length)]
     static let musicSeek = AppIdentity.notification("musicSeek")
 }
