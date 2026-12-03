@@ -97,6 +97,41 @@ import UniformTypeIdentifiers
         #expect(image.width == 256 && image.height == 256)
         #expect(MusicArtwork.thumbnail(Data("pas une image".utf8)) == nil)
     }
+
+    /// A PNG painted with one colour per vertical band, from the left.
+    private func cover(_ bands: [(Double, Double, Double)]) throws -> Data {
+        let context = try #require(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let width = 64.0 / Double(bands.count)
+        for (i, band) in bands.enumerated() {
+            context.setFillColor(red: band.0, green: band.1, blue: band.2, alpha: 1)
+            context.fill(CGRect(x: Double(i) * width, y: 0, width: width, height: 64))
+        }
+        let png = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return png as Data
+    }
+
+    private func rgb(_ hex: String) -> [Int] {
+        [1, 3, 5].map { Int(hex.dropFirst($0).prefix(2), radix: 16) ?? -1 }
+    }
+
+    @Test func readsTheColoursOfTheCover() throws {
+        // Red and blue: one of each, both light enough to read
+        let both = MusicArtwork.colors(try cover([(1, 0, 0), (0, 0, 1)])).map(rgb)
+        #expect(both.count == 2)
+        #expect(both.contains { $0[0] > 240 && $0[2] < 110 })
+        #expect(both.contains { $0[2] > 240 && $0[0] < 110 })
+        // One colour only: itself, then a paler shade of it
+        let orange = MusicArtwork.colors(try cover([(1, 0.5, 0)])).map(rgb)
+        #expect(orange.count == 2)
+        #expect(orange[0][2] < orange[1][2])
+        // A grey cover gives none: the line stays white
+        #expect(MusicArtwork.colors(try cover([(0.5, 0.5, 0.5), (0.1, 0.1, 0.1)])).isEmpty)
+        #expect(MusicArtwork.colors(Data("pas une image".utf8)).isEmpty)
+    }
 }
 
 @Suite struct MusicSnapshotExtrasTests {

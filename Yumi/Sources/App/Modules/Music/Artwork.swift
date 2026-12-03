@@ -63,4 +63,63 @@ enum MusicArtwork {
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
+
+    /// Two colours of a cover as "#RRGGBB", for the line sung on the lock screen: its most present
+    /// vivid colour, then the next one at least 60° away on the colour wheel, or a paler shade of
+    /// the first. Both made light enough to read on any wallpaper. Empty for a grey cover.
+    static func colors(_ data: Data) -> [String] {
+        let side = 16
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return [] }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        // Twelve slices of 30° of hue: how much vivid colour each holds, and its weighted sum
+        var weight = [Double](repeating: 0, count: 12)
+        var sum = [[Double]](repeating: [0, 0, 0], count: 12)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let rgb = [Double(pixels[i]), Double(pixels[i + 1]), Double(pixels[i + 2])].map { $0 / 255 }
+            let (hue, saturation, value) = hsv(rgb)
+            guard saturation > 0.3, value > 0.25 else { continue }
+            let slice = Int(hue * 12) % 12
+            weight[slice] += saturation * value
+            for c in 0..<3 { sum[slice][c] += rgb[c] * saturation * value }
+        }
+        // A few vivid pixels are a detail, not the cover's colour
+        let ranked = (0..<12).filter { weight[$0] >= Double(side * side) * 0.02 }.sorted { weight[$0] > weight[$1] }
+        guard let first = ranked.first else { return [] }
+        let color = { (slice: Int) in sum[slice].map { $0 / weight[slice] } }
+        if let second = ranked.first(where: { min(abs($0 - first), 12 - abs($0 - first)) >= 2 }) {
+            return [hex(color(first)), hex(color(second))]
+        }
+        return [hex(color(first)), hex(color(first), paler: true)]
+    }
+
+    /// Hue, saturation and value, each 0 to 1, of `rgb` (0 to 1).
+    private static func hsv(_ rgb: [Double]) -> (Double, Double, Double) {
+        let high = rgb.max() ?? 0, low = rgb.min() ?? 0, delta = high - low
+        guard delta > 0 else { return (0, 0, high) }
+        let (r, g, b) = (rgb[0], rgb[1], rgb[2])
+        var hue = high == r ? (g - b) / delta : high == g ? 2 + (b - r) / delta : 4 + (r - g) / delta
+        hue /= 6
+        if hue < 0 { hue += 1 }
+        return (hue, delta / high, high)
+    }
+
+    /// `rgb` lightened for white-on-wallpaper text (value 0.95 at least, saturation 0.75 at most,
+    /// a third of that when `paler`), as "#RRGGBB".
+    private static func hex(_ rgb: [Double], paler: Bool = false) -> String {
+        let (hue, saturation, value) = hsv(rgb)
+        let s = min(saturation, 0.75) * (paler ? 0.35 : 1), v = max(value, 0.95)
+        // Back from hue, saturation and value to red, green and blue
+        let channel = { (n: Double) -> Double in
+            let k = (n + hue * 6).truncatingRemainder(dividingBy: 6)
+            return v - v * s * max(0, min(k, 4 - k, 1))
+        }
+        return String(format: "#%02X%02X%02X", Int((channel(5) * 255).rounded()), Int((channel(3) * 255).rounded()),
+                      Int((channel(1) * 255).rounded()))
+    }
 }

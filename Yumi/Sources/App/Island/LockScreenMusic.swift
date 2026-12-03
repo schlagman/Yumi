@@ -95,15 +95,23 @@ private struct LockScreenMusicView: View {
     @ObservedObject var state: AppState
     /// Where the finger is on the playback bar, while it moves it.
     @State private var dragging: Double?
+    /// The cover's colours the line sung is painted with; white for a grey cover or none.
+    @State private var lyricColors: [Color] = [.white]
 
     var body: some View {
         VStack(spacing: 14) {
             if let music = state.modules.first(where: { $0.id == "music" }), let live = music.live {
                 cover(music)
+                    // Read again only when the cover changes, not at each second of the track
+                    .task(id: music.artwork) {
+                        let colors = music.artwork.map(MusicArtwork.colors) ?? []
+                        lyricColors = colors.isEmpty ? [.white] : colors.map { Color(hex: $0) }
+                    }
                 card(music, live: live)
                 if let line = music.lyrics.first {
                     Text(verbatim: line)
                         .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(LinearGradient(colors: lyricColors, startPoint: .leading, endPoint: .trailing))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .shadow(color: .black.opacity(0.45), radius: 6)
@@ -144,18 +152,8 @@ private struct LockScreenMusicView: View {
             }
             if let progress = music.progress {
                 VStack(spacing: 4) {
-                    GeometryReader { geometry in
-                        let fraction = dragging ?? min(max(progress.fraction, 0), 1)
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(Color.white.opacity(0.9))
-                                .frame(width: geometry.size.width * fraction)
-                        }
-                        .frame(height: dragging == nil ? 4 : 7)
-                        .frame(maxHeight: .infinity)
-                        .animation(.easeOut(duration: 0.15), value: dragging == nil)
-                    }
-                    .frame(height: 16)
+                    GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 5)
+                        .frame(height: 16)
                     HStack {
                         Text(verbatim: progress.leading(dragging: dragging))
                         Spacer()
@@ -180,8 +178,14 @@ private struct LockScreenMusicView: View {
         }
         .padding(14)
         .frame(width: 280)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.18)))
+        // Glass like the lock screen's own widgets, a little dark for the white text
+        .glass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: .black.opacity(0.2), fallback: .black.opacity(0.35))
+        .overlay {
+            // Liquid Glass draws its own edge
+            if #available(macOS 26, *) {} else {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.18))
+            }
+        }
     }
 
     private func button(_ symbol: String, label: String, action: String) -> some View {

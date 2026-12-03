@@ -217,8 +217,8 @@ private struct MusicTile: View {
                 lyrics(Array(module.lyrics.prefix(count)))
             }
             if let progress = module.progress {
-                ProgressLine(fraction: dragging ?? progress.fraction, color: .white)
-                    .scaleEffect(y: dragging == nil ? 1 : 1.6)
+                GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 4)
+                    .frame(height: 4)
                     // Caught four points above and below the line, without moving what surrounds it
                     .padding(.vertical, 4)
                     .seeking(progress, dragging: $dragging)
