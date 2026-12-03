@@ -211,18 +211,10 @@ struct ActProgress: View {
     @State private var dragging: Double?
 
     var body: some View {
-        VStack(spacing: 3) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(.white)
-                        .frame(width: geo.size.width * (dragging ?? min(1, max(0, progress.fraction))))
-                        .animation(.linear(duration: 0.5), value: progress.fraction)
-                }
-                .scaleEffect(y: dragging == nil ? 1 : 1.6)
-                .animation(.easeOut(duration: 0.15), value: dragging == nil)
-            }
-            .frame(height: 4)
+        VStack(spacing: 0) {
+            // Ten points for the knob, the bar where the old one was
+            GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 4)
+                .frame(height: 10)
             HStack {
                 Text(progress.leading(dragging: dragging))
                 Spacer()
@@ -232,9 +224,55 @@ struct ActProgress: View {
             .monospacedDigit()
             .foregroundStyle(IslandTheme.faint)
         }
-        .padding(.top, 5)
+        .padding(.top, 2)
         // The labels and the space above the bar take the pointer too: a bar 4 points high is hard to catch
         .seeking(progress, dragging: $dragging)
+    }
+}
+
+/// A playback bar in Liquid Glass: a glass track, its played part in white and, on a bar that
+/// moves, a small glass knob that grows into a clear lens while it is dragged, as Apple's own
+/// sliders do. Before macOS 26, the same shapes in plain white.
+struct GlassBar: View {
+    /// 0 to 1.
+    let fraction: Double
+    var knob = false
+    var dragging = false
+    /// Thickness of the track; the knob is drawn from it.
+    var height: CGFloat = 5
+
+    var body: some View {
+        GeometryReader { geo in
+            let played = geo.size.width * min(max(fraction, 0), 1)
+            let knobHeight = height * (dragging ? 3.4 : 2.4)
+            let knobWidth = knobHeight * (dragging ? 1.6 : 1)
+            ZStack(alignment: .leading) {
+                Color.clear.frame(height: height)
+                    .glass(Capsule(), tint: .white.opacity(0.14), fallback: .white.opacity(0.2))
+                Capsule().fill(.white.opacity(0.92)).frame(width: played, height: height)
+                if knob {
+                    Color.clear.frame(width: knobWidth, height: knobHeight)
+                        .glass(Capsule(), tint: .white.opacity(dragging ? 0.25 : 0.8), fallback: .white)
+                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                        .offset(x: min(max(played - knobWidth / 2, 0), max(geo.size.width - knobWidth, 0)))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            // The bar steps each second; under the pointer it follows at once
+            .animation(dragging ? nil : .linear(duration: 0.5), value: fraction)
+            .animation(.spring(duration: 0.3, bounce: 0.35), value: dragging)
+        }
+    }
+}
+
+extension View {
+    /// Liquid Glass in `shape`, tinted, on macOS 26; before, `fallback` fills the shape.
+    @ViewBuilder func glass(_ shape: some Shape, tint: Color, fallback: Color) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular.tint(tint), in: shape)
+        } else {
+            background(fallback, in: shape)
+        }
     }
 }
 
