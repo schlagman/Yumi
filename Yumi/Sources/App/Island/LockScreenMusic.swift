@@ -124,15 +124,19 @@ private struct LockScreenMusicView: View {
     }
 
     private func cover(_ music: ModuleSnapshot) -> some View {
-        ZStack {
+        let image = music.artwork.flatMap(NSImage.init(data:))
+        let ratio = image?.coverRatio ?? 1
+        // 200 points tall, or a video's thumbnail as wide as the card
+        let width = min(200 * ratio, 280)
+        return ZStack {
             Color.white.opacity(0.12)
-            if let image = music.artwork.flatMap(NSImage.init(data:)) {
+            if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: "music.note").font(.system(size: 54)).foregroundStyle(Color.white.opacity(0.7))
             }
         }
-        .frame(width: 200, height: 200)
+        .frame(width: width, height: width / ratio)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
     }

@@ -219,15 +219,17 @@ final class MusicModule: YumiModule {
         }
     }
 
-    /// Shows the cover macOS gave with the track it says Dia plays. False when it gave none for it.
+    /// Shows the cover macOS gave with the track it says Dia plays. False when it gave none for it,
+    /// and for a video whose tab is known: Dia gives macOS 150 pixels wide, its thumbnail is downloaded instead.
     @discardableResult
     private func showSystemArtwork() -> Bool {
         guard let playing, let browser = titledIn[playing.player], BrowserTab.browsers.contains(browser),
+              playing.player != .youtube || tabOf[.youtube].flatMap({ MusicArtwork.videoID(in: $0.address) }) == nil,
               let system = systemNowPlaying, system.isFrom(browser), system.title?.nonEmptyTrimmed == playing.title,
               let cover = system.artwork else { return false }
         guard cover != systemArtworkShown else { return true }
         systemArtworkShown = cover
-        artwork = MusicArtwork.thumbnail(cover)
+        artwork = MusicArtwork.thumbnail(cover, square: playing.player == .youtubeMusic)
         onChange?()
         return true
     }
@@ -369,10 +371,12 @@ final class MusicModule: YumiModule {
                 // The tab still shows the song before: its cover comes once it moves on
                 guard tab.address != artworkFrom else { return }
                 artworkFrom = tab.address
-                guard let url = MusicArtwork.imageURL(from: tab.address, player: track.player) else { return }
+                let urls = MusicArtwork.imageURLs(from: tab.address, player: track.player)
+                guard !urls.isEmpty else { return }
                 Task { @MainActor [weak self] in
-                    guard let download = try? await URLSession.shared.data(from: url) else { return }
-                    guard let self, self.playing?.isSameTrack(as: track) == true, let small = MusicArtwork.thumbnail(download.0) else { return }
+                    guard let download = await MusicArtwork.download(urls) else { return }
+                    guard let self, self.playing?.isSameTrack(as: track) == true,
+                          let small = MusicArtwork.thumbnail(download, square: track.player == .youtubeMusic) else { return }
                     self.artwork = small
                     self.onChange?()
                 }
@@ -387,11 +391,11 @@ final class MusicModule: YumiModule {
             Task { @MainActor in
                 var picture = answer.data
                 if track.player != .music {
-                    guard let url = MusicArtwork.imageURL(from: answer.text, player: track.player),
-                          let download = try? await URLSession.shared.data(from: url) else { return }
-                    picture = download.0
+                    guard let download = await MusicArtwork.download(MusicArtwork.imageURLs(from: answer.text, player: track.player)) else { return }
+                    picture = download
                 }
-                guard let self, self.playing?.isSameTrack(as: track) == true, let small = MusicArtwork.thumbnail(picture) else { return }
+                guard let self, self.playing?.isSameTrack(as: track) == true,
+                      let small = MusicArtwork.thumbnail(picture, square: track.player == .youtubeMusic) else { return }
                 self.artwork = small
                 self.onChange?()
             }
