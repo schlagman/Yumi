@@ -64,12 +64,12 @@ import UniformTypeIdentifiers
     }
 
     @Test func downloadsCoversOnlyFromWhatThePlayerSaid() {
-        #expect(MusicArtwork.imageURL(from: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", player: .youtube)?.absoluteString
-                == "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg")
-        #expect(MusicArtwork.imageURL(from: "http://i.scdn.co/image/ab67\n", player: .spotify)?.absoluteString == "https://i.scdn.co/image/ab67")
-        #expect(MusicArtwork.imageURL(from: "", player: .spotify) == nil)
-        #expect(MusicArtwork.imageURL(from: "", player: .youtubeMusic) == nil)
-        #expect(MusicArtwork.imageURL(from: "https://example.com/a.jpg", player: .music) == nil)
+        #expect(MusicArtwork.imageURLs(from: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", player: .youtube).map(\.absoluteString)
+                == ["https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"])
+        #expect(MusicArtwork.imageURLs(from: "http://i.scdn.co/image/ab67\n", player: .spotify).map(\.absoluteString) == ["https://i.scdn.co/image/ab67"])
+        #expect(MusicArtwork.imageURLs(from: "", player: .spotify).isEmpty)
+        #expect(MusicArtwork.imageURLs(from: "", player: .youtubeMusic).isEmpty)
+        #expect(MusicArtwork.imageURLs(from: "https://example.com/a.jpg", player: .music).isEmpty)
     }
 
     @Test func asksOnlyBrowsersThatShowTheirTabs() {
@@ -82,19 +82,23 @@ import UniformTypeIdentifiers
     }
 
     @Test func makesTheCoverSmall() throws {
-        let context = try #require(CGContext(data: nil, width: 1200, height: 1200, bitsPerComponent: 8, bytesPerRow: 0,
+        // A video's 16:9 thumbnail
+        let context = try #require(CGContext(data: nil, width: 1600, height: 900, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(red: 0.96, green: 0.54, blue: 0.85, alpha: 1)
-        context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        context.fill(CGRect(x: 0, y: 0, width: 1600, height: 900))
         let png = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
         #expect(CGImageDestinationFinalize(destination))
 
-        let small = try #require(MusicArtwork.thumbnail(png as Data))
-        let source = try #require(CGImageSourceCreateWithData(small as CFData, nil))
-        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        #expect(image.width == 256 && image.height == 256)
+        let size = { (data: Data?) throws -> [Int] in
+            let source = try #require(CGImageSourceCreateWithData(try #require(data) as CFData, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            return [image.width, image.height]
+        }
+        #expect(try size(MusicArtwork.thumbnail(png as Data)) == [720, 405])
+        #expect(try size(MusicArtwork.thumbnail(png as Data, square: true)) == [405, 405])
         #expect(MusicArtwork.thumbnail(Data("pas une image".utf8)) == nil)
     }
 

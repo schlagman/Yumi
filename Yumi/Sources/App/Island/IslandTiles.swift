@@ -195,12 +195,13 @@ private struct MusicTile: View {
     private func player(lyrics count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                let cover = module.artwork.flatMap(NSImage.init(data:))
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(AngularGradient(colors: [Color(hex: "#F58AD9"), Color(hex: "#8B6CFF"), Color(hex: "#5B8CFF"), Color(hex: "#F58AD9")],
                                           center: .center))
-                    .frame(width: large ? 54 : 40, height: large ? 54 : 40)
+                    .frame(width: (large ? 54 : 40) * (cover?.coverRatio ?? 1), height: large ? 54 : 40)
                     .overlay {
-                        if let cover = module.artwork.flatMap(NSImage.init(data:)) {
+                        if let cover {
                             Image(nsImage: cover).resizable().aspectRatio(contentMode: .fill)
                         } else if playing { WaveBars(color: .white) } else {
                             Image(systemName: "music.note").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
@@ -233,6 +234,12 @@ private struct MusicTile: View {
             }
         }
     }
+}
+
+extension NSImage {
+    /// How many times wider than tall a cover is drawn: a video's 16:9 thumbnail whole, a
+    /// square or taller picture as a square.
+    var coverRatio: CGFloat { size.height > 0 ? min(max(size.width / size.height, 1), 16 / 9) : 1 }
 }
 
 // MARK: - Focus: the ring and its button

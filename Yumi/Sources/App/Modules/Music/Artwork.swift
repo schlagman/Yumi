@@ -31,19 +31,30 @@ enum MusicArtwork {
         """
     }
 
-    /// Where to download the cover, from what the player or the browser answered.
-    static func imageURL(from answer: String, player: MusicPlayer) -> URL? {
+    /// Where to download the cover, from what the player or the browser answered: the first
+    /// address that has it.
+    static func imageURLs(from answer: String, player: MusicPlayer) -> [URL] {
         switch player {
         case .spotify:
             var address = URLComponents(string: answer.trimmingCharacters(in: .whitespacesAndNewlines))
             address?.scheme = "https"
-            return address?.host == nil ? nil : address?.url
+            return address?.host == nil ? [] : address?.url.map { [$0] } ?? []
         case .youtube, .youtubeMusic:
-            // 16:9 without black bands, unlike the larger thumbnails
-            return videoID(in: answer).flatMap { URL(string: "https://i.ytimg.com/vi/\($0)/mqdefault.jpg") }
+            // 16:9 without black bands: 1280 × 720 for a video uploaded in HD, else 320 × 180
+            guard let id = videoID(in: answer) else { return [] }
+            return ["maxresdefault", "mqdefault"].compactMap { URL(string: "https://i.ytimg.com/vi/\(id)/\($0).jpg") }
         default:
-            return nil
+            return []
         }
+    }
+
+    /// The first of `urls` that answers with a picture: a size YouTube lacks answers 404, with a grey one.
+    static func download(_ urls: [URL]) async -> Data? {
+        for url in urls {
+            guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
+            if (response as? HTTPURLResponse)?.statusCode == 200 { return data }
+        }
+        return nil
     }
 
     /// "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3" → "dQw4w9WgXcQ"; Shorts too.
@@ -52,12 +63,17 @@ enum MusicArtwork {
         return String(address[range].suffix(11))
     }
 
-    /// The picture made small, as JPEG: the island draws it at 54 points at most, and the
-    /// snapshot carrying it is compared every second while a track plays.
-    static func thumbnail(_ data: Data, side: Int = 256) -> Data? {
+    /// The picture made small, as JPEG: the lock screen draws it 280 points wide at most, and
+    /// the snapshot carrying it is compared every second while a track plays. `square` keeps its
+    /// middle, for a song whose video thumbnail is 16:9 (YouTube Music).
+    static func thumbnail(_ data: Data, side: Int = 720, square: Bool = false) -> Data? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+              var image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        if square {
+            let edge = min(image.width, image.height)
+            image = image.cropping(to: CGRect(x: (image.width - edge) / 2, y: (image.height - edge) / 2, width: edge, height: edge)) ?? image
+        }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
