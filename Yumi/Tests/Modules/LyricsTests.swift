@@ -137,6 +137,17 @@ import UniformTypeIdentifiers
         #expect(MusicArtwork.colors(try cover([(0.5, 0.5, 0.5), (0.1, 0.1, 0.1)])).isEmpty)
         #expect(MusicArtwork.colors(Data("pas une image".utf8)).isEmpty)
     }
+
+    @Test func tellsTheSameCoverFromAnother() throws {
+        let picture = try cover([(1, 0.5, 0.8), (0.1, 0.1, 0.2), (0.4, 0.6, 1)])
+        // The same picture smaller and as JPEG, as macOS and YouTube give it
+        let small = try #require(MusicArtwork.thumbnail(picture, side: 32))
+        #expect(MusicArtwork.looksAlike(picture, small))
+        // Its bands the other way round, a flat picture and no picture are not it
+        #expect(!MusicArtwork.looksAlike(picture, try cover([(0.4, 0.6, 1), (0.1, 0.1, 0.2), (1, 0.5, 0.8)])))
+        #expect(!MusicArtwork.looksAlike(picture, try cover([(0.5, 0.5, 0.5)])))
+        #expect(!MusicArtwork.looksAlike(picture, Data("pas une image".utf8)))
+    }
 }
 
 @Suite struct MusicSnapshotExtrasTests {
