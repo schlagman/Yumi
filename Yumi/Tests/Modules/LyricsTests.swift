@@ -93,7 +93,8 @@ import UniformTypeIdentifiers
         #expect(CGImageDestinationFinalize(destination))
 
         let size = { (data: Data?) throws -> [Int] in
-            let source = try #require(CGImageSourceCreateWithData(try #require(data) as CFData, nil))
+            let data = try #require(data)
+            let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
             let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
             return [image.width, image.height]
         }
