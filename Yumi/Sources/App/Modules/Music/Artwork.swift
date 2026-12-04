@@ -85,14 +85,7 @@ enum MusicArtwork {
     /// the first. Both made light enough to read on any wallpaper. Empty for a grey cover.
     static func colors(_ data: Data) -> [String] {
         let side = 16
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
-              let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { return [] }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let pixels = pixels(data, side: side) else { return [] }
         // Twelve slices of 30° of hue: how much vivid colour each holds, and its weighted sum
         var weight = [Double](repeating: 0, count: 12)
         var sum = [[Double]](repeating: [0, 0, 0], count: 12)
@@ -112,6 +105,42 @@ enum MusicArtwork {
             return [hex(color(first)), hex(color(second))]
         }
         return [hex(color(first)), hex(color(first), paler: true)]
+    }
+
+    /// True when two covers show the same picture, whatever their size and compression: a YouTube
+    /// Music tab's address may still be the song before, whose thumbnail is not the cover macOS gave.
+    static func looksAlike(_ a: Data, _ b: Data) -> Bool {
+        guard let x = pixels(a, side: 16), let y = pixels(b, side: 16) else { return false }
+        // Their red, green and blue, each less its picture's mean, move together: a correlation, not
+        // a difference, for two dark covers differ little on average (Discovery and Random Access Memories)
+        let channels = x.indices.filter { $0 % 4 != 3 }
+        let mean = { (p: [UInt8]) in channels.reduce(0.0) { $0 + Double(p[$1]) } / Double(channels.count) }
+        let (mx, my) = (mean(x), mean(y))
+        var (xy, xx, yy) = (0.0, 0.0, 0.0)
+        for i in channels {
+            let (dx, dy) = (Double(x[i]) - mx, Double(y[i]) - my)
+            xy += dx * dy
+            xx += dx * dx
+            yy += dy * dy
+        }
+        // The same cover from macOS and from YouTube reaches 0.98, two different ones stayed under 0.6
+        return xx > 0 && yy > 0 && xy / (xx * yy).squareRoot() > 0.9
+    }
+
+    /// `data` drawn on `side` × `side` pixels: red, green, blue and an unused byte each.
+    private static func pixels(_ data: Data, side: Int) -> [UInt8]? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        return drawn ? pixels : nil
     }
 
     /// Hue, saturation and value, each 0 to 1, of `rgb` (0 to 1).

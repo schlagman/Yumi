@@ -203,8 +203,9 @@ final class MusicModule: YumiModule {
         for player in Set(titled.keys).subtracting(found.keys) { receive(.stopped(player)) }
         for (_, track) in found where titled[track.player] != track { receive(.track(track)) }
         titled = found
-        // The cover macOS gives, else the tab's once it went on to another song
-        if !showSystemArtwork(), let playing, let tab = tabOf[playing.player], tab.address != artworkFrom { fetchArtwork(playing) }
+        // The cover macOS gives, then the tab's, larger, once it went on to another song
+        showSystemArtwork()
+        if let playing, let tab = tabOf[playing.player], tab.address != artworkFrom { fetchArtwork(playing) }
     }
 
     private static func windowTitles(of pid: pid_t) -> [String] {
@@ -220,7 +221,8 @@ final class MusicModule: YumiModule {
     }
 
     /// Shows the cover macOS gave with the track it says Dia plays. False when it gave none for it,
-    /// and for a video whose tab is known: Dia gives macOS 150 pixels wide, its thumbnail is downloaded instead.
+    /// and for a video whose tab is known: Dia gives macOS 150 pixels, its thumbnail is downloaded
+    /// instead. A YouTube Music song's replaces it once it proves the same picture (`fetchArtwork`).
     @discardableResult
     private func showSystemArtwork() -> Bool {
         guard let playing, let browser = titledIn[playing.player], BrowserTab.browsers.contains(browser),
@@ -365,7 +367,7 @@ final class MusicModule: YumiModule {
         case .music:   script = "tell application id \"com.apple.Music\" to get raw data of artwork 1 of current track"
         case .spotify: script = "tell application id \"com.spotify.client\" to get artwork url of current track"
         case .youtube, .youtubeMusic:
-            if showSystemArtwork() { return }
+            let shown = showSystemArtwork()
             // Read from the tab: its address is already known
             if let tab = tabOf[track.player] {
                 // The tab still shows the song before: its cover comes once it moves on
@@ -376,12 +378,16 @@ final class MusicModule: YumiModule {
                 Task { @MainActor [weak self] in
                     guard let download = await MusicArtwork.download(urls) else { return }
                     guard let self, self.playing?.isSameTrack(as: track) == true,
-                          let small = MusicArtwork.thumbnail(download, square: track.player == .youtubeMusic) else { return }
-                    self.artwork = small
+                          let large = MusicArtwork.thumbnail(download, square: track.player == .youtubeMusic),
+                          // Over macOS's small cover only when it is the same picture: YouTube Music's
+                          // address may still be the song before
+                          self.systemArtworkShown.map({ MusicArtwork.looksAlike(large, $0) }) ?? true else { return }
+                    self.artwork = large
                     self.onChange?()
                 }
                 return
             }
+            if shown { return }
             guard let browser = titledIn[track.player], let tab = MusicArtwork.tabScript(browser: browser, title: track.title) else { return }
             script = tab
         default: return
