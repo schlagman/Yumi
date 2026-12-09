@@ -127,6 +127,10 @@ final class HookServer: @unchecked Sendable {
         }
 
         if eventName == "PermissionRequest" {
+            // A connector whose approval only the Claude app gives: learnt before the card is drawn.
+            if (payload["tool_name"] as? String)?.hasPrefix("mcp__") == true, let path = payload["transcript_path"] as? String {
+                ConnectorApprovals.learn(fromTranscript: path)
+            }
             // Hold fd open: Claude Code waits for our decision (up to 120s)
             let requestID = UUID().uuidString
             let events = ClaudeHookTranslator.events(for: payload, requestID: requestID)

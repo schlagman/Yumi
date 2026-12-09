@@ -368,13 +368,23 @@ struct TextButton: View {
 
 struct ActRow<Lines: View, Trail: View>: View {
     var trailGap: CGFloat = 10
+    /// A click on the lines (not on a button) goes where the card speaks of: the session itself.
+    var open: (@MainActor () -> Void)?
     @ViewBuilder let lines: () -> Lines
     @ViewBuilder let trail: () -> Trail
 
     var body: some View {
         HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) { lines() }
+            let text = VStack(alignment: .leading, spacing: 3) { lines() }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let open {
+                text.contentShape(Rectangle())
+                    .onTapGesture { open() }
+                    .pointerStyle(.link)
+                    .accessibilityAction(named: loc("Ouvrir la session")) { open() }
+            } else {
+                text
+            }
             HStack(spacing: trailGap) { trail() }
         }
     }
@@ -551,7 +561,7 @@ struct WorkingActivity: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        ActRow {
+        ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
             ActMeta(color: IslandTheme.blue, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: IslandAgent.doing(state)).riseIn(1)
             ActShimmer(color: IslandTheme.blue).riseIn(2)
@@ -574,8 +584,24 @@ struct AlertActivity: View {
     var body: some View {
         if let request = state.pendingApproval?.agentRequest {
             AgentApprovalCard(request: request, model: model)
+        } else if let approval = state.pendingApproval, ConnectorApprovals.isAppOnly(approval.tool),
+                  let open = ClaudeTaskMirror.openLabel(session: approval.sessionId) {
+            // A connector that takes its approval in the session only: an answer from here would be ignored.
+            ActRow(open: { _ = ClaudeTaskMirror.openSession(approval.sessionId) }) {
+                ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
+                let agent = state.focusTask?.speaker ?? "Claude"
+                let reading = AgentRequestReader.read(tool: approval.tool, command: approval.command)
+                ActTitle(text: loc("\(agent) veut \(reading.action). C'est à valider dans la session."), lines: 2).riseIn(1)
+                ActMono(text: approval.command, color: IslandTheme.amber).riseIn(2)
+                ActSub(text: loc("Ce connecteur n'accepte pas d'accord donné depuis Yumi.")).riseIn(3)
+            } trail: {
+                RoundButton(style: .fill, symbol: "arrow.up.forward", label: open, color: IslandTheme.amber) {
+                    ClaudeTaskMirror.openSession(approval.sessionId)
+                }
+            }
         } else if let approval = state.pendingApproval {
-            ActRow {
+            let host = ClaudeTaskMirror.openLabel(session: approval.sessionId)
+            ActRow(open: host == nil ? nil : { @MainActor in _ = ClaudeTaskMirror.openSession(approval.sessionId) }) {
                 ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
                 let agent = state.focusTask?.speaker ?? "Claude"
                 let shell = ClaudeToolPhrase.label(for: approval.tool) == loc("Exécute")
@@ -590,8 +616,8 @@ struct AlertActivity: View {
                         TextButton(label: loc("Toujours autoriser")) { HookServer.shared.sendApprovalDecision("always", for: approval.requestID) }
                     }
                     // Where the request was made: to read the whole conversation before answering
-                    if let open = ClaudeTaskMirror.openLabel(session: approval.sessionId) {
-                        TextButton(label: open) { ClaudeTaskMirror.openSession(approval.sessionId) }
+                    if let host {
+                        TextButton(label: host) { ClaudeTaskMirror.openSession(approval.sessionId) }
                     }
                 }.riseIn(3)
             } trail: {
@@ -604,7 +630,7 @@ struct AlertActivity: View {
             }
         } else {
             // A question asked in the session: it can only be answered there
-            ActRow {
+            ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
                 ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
                 ActTitle(text: state.focusTask?.steps.last ?? loc("\(state.focusTask?.speaker ?? "Claude") a une question pour toi."), lines: 2).riseIn(1)
                 ActSub(text: loc("Il t'attend dans la session.")).riseIn(2)
@@ -675,7 +701,8 @@ struct FinishedActivity: View {
         // what the person refused in it: the agent's answer to the refusal is that last sentence.
         let session = ClaudeTaskMirror.lastFinished
         let refused = session.flatMap { ClaudeTaskMirror.refusals[$0] }
-        ActRow {
+        // The turn that ended, not the session in front of the pill.
+        ActRow(open: session == nil ? nil : { @MainActor in if let session { _ = ClaudeTaskMirror.openSession(session.value) } }) {
             ActMeta(color: refused == nil ? IslandTheme.green : IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: refused.map { loc("Tu as refusé : \($0). Voilà ce qu'il a fait ensuite.") } ?? loc("C'est passé."), lines: 2).riseIn(1)
             if let summary { ActSub(text: summary, lines: 3).riseIn(2) }
@@ -706,7 +733,7 @@ struct ErrorActivity: View {
     @ObservedObject var state: AppState
 
     var body: some View {
-        ActRow {
+        ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
             ActMeta(color: IslandTheme.red, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: loc("Ça a planté. Tu veux voir où ?")).riseIn(1)
             if let last = state.focusTask?.steps.last {

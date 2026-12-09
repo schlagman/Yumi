@@ -14095,6 +14095,26 @@
         }
       }
     },
+    "%@ veut %@. C'est à valider dans la session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wants to %2$@. Approve it in the session."
+          }
+        }
+      }
+    },
+    "Ce connecteur n'accepte pas d'accord donné depuis Yumi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This connector doesn't take an approval given from Yumi."
+          }
+        }
+      }
+    },
     "Laisser passer tout seul ce qui ne change rien": {
       "localizations": {
         "en": {
