@@ -40,7 +40,8 @@ final class LockScreenMusic {
     private static func makePanel() -> NSPanel {
         // The island's panel: a click lands on the bar or a button at once, and the keyboard stays
         // with the password field (only a text field would take it)
-        let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
+        // As wide as a video's thumbnail and its shadow
+        let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 420),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.becomesKeyOnlyIfNeeded = true
         panel.isOpaque = false
@@ -127,8 +128,8 @@ private struct LockScreenMusicView: View {
     private func cover(_ music: ModuleSnapshot) -> some View {
         let image = music.artwork.flatMap(NSImage.init(data:))
         let ratio = image?.coverRatio ?? 1
-        // 200 points tall, or a video's thumbnail as wide as the card
-        let width = min(200 * ratio, 280)
+        // 200 points tall, a video's thumbnail too: 356 points wide in 16:9, wider than the card
+        let width = 200 * ratio
         return ZStack {
             Color.white.opacity(0.12)
             if let image {
