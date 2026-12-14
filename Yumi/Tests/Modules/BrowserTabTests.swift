@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SQLite3
 
 @Suite struct BrowserTabTests {
     @Test func asksDiaOnlyForItsYouTubeTabs() throws {
@@ -28,5 +29,34 @@ import Foundation
         let browsing = [BrowserTab(title: "YouTube Music", address: "https://music.youtube.com/library")]
         #expect(BrowserTab.playing("Halo", among: browsing)?.isMusic == true)
         #expect(BrowserTab.playing("Halo", among: [tabs[0]]) == nil)
+    }
+
+    @Test func findsAPinnedTabsVideoInTheHistory() throws {
+        let userData = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: userData) }
+        // Two profiles, as Chromium keeps them: the latest visit of the video wins
+        try history(in: userData, profile: "Default", """
+            ('https://www.youtube.com/watch?v=aaaaaaaaaaa', '(2) Lueur (clip officiel) - YouTube', 100),
+            ('https://www.youtube.com/results?search_query=lueur', 'Lueur (clip officiel) - YouTube', 900),
+            ('https://www.notyoutube.com/watch?v=ccccccccccc', 'Lueur (clip officiel)', 950)
+            """)
+        try history(in: userData, profile: "Profile 2", "('https://www.youtube.com/watch?v=bbbbbbbbbbb&t=4', 'Lueur (clip officiel) - YouTube', 200)")
+        #expect(BrowserTab.historyVideo(titled: "Lueur (clip officiel)", userData: userData) == "https://www.youtube.com/watch?v=bbbbbbbbbbb&t=4")
+        // Another title, no title and no history find nothing
+        #expect(BrowserTab.historyVideo(titled: "Halo", userData: userData) == nil)
+        #expect(BrowserTab.historyVideo(titled: "", userData: userData) == nil)
+        #expect(BrowserTab.historyVideo(titled: "Lueur", userData: userData.appendingPathComponent("absent")) == nil)
+    }
+
+    /// A History file of Chromium's shape in `userData/profile`, with `rows` (url, title, last_visit_time).
+    private func history(in userData: URL, profile: String, _ rows: String) throws {
+        let folder = userData.appendingPathComponent(profile)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        try #require(sqlite3_open(folder.appendingPathComponent("History").path, &database) == SQLITE_OK)
+        let sql = "CREATE TABLE urls (id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, last_visit_time INTEGER); "
+            + "INSERT INTO urls (url, title, last_visit_time) VALUES \(rows);"
+        try #require(sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK)
     }
 }
