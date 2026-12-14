@@ -57,6 +57,40 @@ enum MusicArtwork {
         return nil
     }
 
+    /// The setting that lets Yumi look a YouTube Music song's cover up in Apple's catalog, off until turned on.
+    static let catalogKey = "musicCatalogCovers"
+
+    /// Apple's public catalog (iTunes Search, no account) asked for `artist` and `title`: its first songs.
+    static func catalogSearch(artist: String, title: String) -> URL? {
+        var address = URLComponents(string: "https://itunes.apple.com/search")
+        address?.queryItems = [URLQueryItem(name: "term", value: "\(artist) \(title)"), URLQueryItem(name: "entity", value: "song"),
+                               URLQueryItem(name: "limit", value: "5"),
+                               URLQueryItem(name: "country", value: Locale.current.region?.identifier ?? "US")]
+        return address?.url
+    }
+
+    /// The covers in what `catalogSearch` answered, 600 pixels wide instead of the 100 its addresses name.
+    static func catalogCovers(in answer: Data) -> [URL] {
+        struct Answer: Decodable {
+            struct Song: Decodable { var artworkUrl100: String? }
+            var results: [Song]
+        }
+        let songs = (try? JSONDecoder().decode(Answer.self, from: answer))?.results ?? []
+        return songs.compactMap { $0.artworkUrl100.flatMap { URL(string: $0.replacingOccurrences(of: "100x100bb", with: "600x600bb")) } }
+    }
+
+    /// The first cover of the catalog's answer that is the picture `cover` shows, made small; nil when
+    /// none is (a song missing from the catalog, or whose cover is a frame of its video).
+    static func catalogCover(artist: String, title: String, like cover: Data) async -> Data? {
+        guard let search = catalogSearch(artist: artist, title: title),
+              let (answer, _) = try? await URLSession.shared.data(from: search) else { return nil }
+        for url in catalogCovers(in: answer) {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let large = thumbnail(data) else { continue }
+            if looksAlike(large, cover) { return large }
+        }
+        return nil
+    }
+
     /// "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3" → "dQw4w9WgXcQ"; Shorts too.
     static func videoID(in address: String) -> String? {
         guard let range = address.range(of: #"([?&]v=|/shorts/)[A-Za-z0-9_-]{11}"#, options: .regularExpression) else { return nil }

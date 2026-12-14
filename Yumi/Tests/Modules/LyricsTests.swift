@@ -148,6 +148,24 @@ import UniformTypeIdentifiers
         #expect(!MusicArtwork.looksAlike(picture, try cover([(0.5, 0.5, 0.5)])))
         #expect(!MusicArtwork.looksAlike(picture, Data("pas une image".utf8)))
     }
+
+    @Test func looksTheCoverUpInApplesCatalog() throws {
+        let search = try #require(MusicArtwork.catalogSearch(artist: "Major Axis", title: "And So, Goodbye"))
+        let items = try #require(URLComponents(url: search, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(search.host == "itunes.apple.com" && search.path == "/search")
+        #expect(items.first { $0.name == "term" }?.value == "Major Axis And So, Goodbye")
+        #expect(items.first { $0.name == "entity" }?.value == "song" && items.first { $0.name == "limit" }?.value == "5")
+        // Its covers 600 pixels wide, in its order; a song without one is skipped
+        let answer = Data("""
+            {"resultCount": 3, "results": [
+              {"trackName": "And So, Goodbye", "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/100x100bb.jpg"},
+              {"trackName": "Sans pochette"},
+              {"trackName": "Autre", "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/c/d.jpg/100x100bb.jpg"}]}
+            """.utf8)
+        #expect(MusicArtwork.catalogCovers(in: answer).map(\.absoluteString) == ["https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/600x600bb.jpg",
+                                                                                 "https://is1-ssl.mzstatic.com/image/thumb/c/d.jpg/600x600bb.jpg"])
+        #expect(MusicArtwork.catalogCovers(in: Data("pas du JSON".utf8)).isEmpty)
+    }
 }
 
 @Suite struct MusicSnapshotExtrasTests {
