@@ -16,15 +16,19 @@ struct BrowserTab: Equatable, Sendable {
     /// nil for a browser not in `browsers`.
     static func script(browser: String) -> String? {
         guard browsers.contains(browser) else { return nil }
-        // The tab character is named outside the browser's block: inside it, `tab` is the browser's tab class
+        // The tab character is named outside the browser's block: inside it, `tab` is the browser's tab class.
+        // The tabs of every profile (Dia's spaces): a window's own are only those of the profile it shows,
+        // and a tab keeps playing while the window shows another.
         return """
         set separator to tab
         with timeout of 5 seconds
             tell application id "\(browser)"
                 set out to ""
                 repeat with w in windows
-                    repeat with t in tabs of w
-                        if (URL of t) contains "youtube.com/" then set out to out & (title of t) & separator & (URL of t) & linefeed
+                    repeat with p in profiles of w
+                        repeat with t in tabs of p
+                            if (URL of t) contains "youtube.com/" then set out to out & (title of t) & separator & (URL of t) & linefeed
+                        end repeat
                     end repeat
                 end repeat
                 return out

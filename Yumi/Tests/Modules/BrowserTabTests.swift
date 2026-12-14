@@ -6,6 +6,8 @@ import SQLite3
     @Test func asksDiaOnlyForItsYouTubeTabs() throws {
         let script = try #require(BrowserTab.script(browser: "company.thebrowser.dia"))
         #expect(script.contains("tell application id \"company.thebrowser.dia\"") && script.contains("contains \"youtube.com/\""))
+        // Every profile's tabs, not only those of the profile a window shows
+        #expect(script.contains("tabs of p") && script.contains("profiles of w") && !script.contains("tabs of w"))
         // Inside the browser's block, `tab` is its tab class, not the character: named before it
         let block = try #require(script.range(of: "tell application"))
         #expect(script[..<block.lowerBound].contains("set separator to tab"))
