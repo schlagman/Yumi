@@ -104,6 +104,9 @@ private struct LockScreenMusicView: View {
         VStack(spacing: 14) {
             if let music = state.modules.first(where: { $0.id == "music" }), let live = music.live {
                 cover(music)
+                    // A track skipped, the next one loading
+                    .opacity(music.leaving ? 0.45 : 1)
+                    .animation(.islandEase(0.25), value: music.leaving)
                     // Read again only when the cover changes, not at each second of the track
                     .task(id: music.artwork) {
                         let colors = music.artwork.map(MusicArtwork.colors) ?? []
@@ -150,6 +153,8 @@ private struct LockScreenMusicView: View {
                     Text(verbatim: music.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     Text(verbatim: music.subtitle).font(.system(size: 13)).opacity(0.65).lineLimit(1)
                 }
+                .opacity(music.leaving ? 0.45 : 1)
+                .animation(.islandEase(0.25), value: music.leaving)
                 Spacer(minLength: 0)
                 Image(systemName: "waveform")
                     .font(.system(size: 15, weight: .semibold))

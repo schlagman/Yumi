@@ -31,9 +31,11 @@ final class MusicModule: YumiModule {
 
     var snapshot: ModuleSnapshot {
         let now = Date()
-        return MusicSummary.snapshot(playing, canControl: Self.canControl,
-                                     pausedFor: pausedAt.map { now.timeIntervalSince($0) },
-                                     position: clock?.position(at: now), artwork: artwork, lyrics: lyrics)
+        var snapshot = MusicSummary.snapshot(playing, canControl: Self.canControl,
+                                             pausedFor: pausedAt.map { now.timeIntervalSince($0) },
+                                             position: clock?.position(at: now), artwork: artwork, lyrics: lyrics)
+        snapshot.leaving = betweenSongs != nil
+        return snapshot
     }
 
     // MARK: Lifecycle
@@ -85,6 +87,9 @@ final class MusicModule: YumiModule {
     private var browserTabs: [String: [BrowserTab]] = [:]
     /// What macOS said was playing at its last change, watched while Dia plays.
     private var systemNowPlaying: SystemNowPlaying?
+    /// What macOS said since it stopped naming the song, and the wait before it is believed.
+    private var untitledNowPlaying: SystemNowPlaying?
+    private var betweenSongs: Task<Void, Never>?
     #if !APPSTORE
     private let nowPlayingWatch = SystemNowPlaying.Watch()
     #endif
@@ -305,8 +310,29 @@ final class MusicModule: YumiModule {
             var now = now
             // macOS gives the same song a moment without its cover: keep it, no blink
             if now?.artwork == nil, let previous = self.systemNowPlaying, previous.title == now?.title { now?.artwork = previous.artwork }
+            // Between two songs Dia names none, then says nothing plays, up to a second and a half: the last one stays, no blink
+            if SystemNowPlaying.isBetweenSongs(now, after: self.systemNowPlaying) {
+                self.untitledNowPlaying = now
+                guard self.betweenSongs == nil else { return }
+                self.betweenSongs = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, let self else { return }
+                    self.betweenSongs = nil
+                    self.systemNowPlaying = self.untitledNowPlaying
+                    self.lookAtTitles()
+                    self.onChange?()
+                }
+                // The song shown paler at once: the press is seen while the next one loads
+                self.onChange?()
+                return
+            }
+            let wasBetween = self.betweenSongs != nil
+            self.betweenSongs?.cancel()
+            self.betweenSongs = nil
             self.systemNowPlaying = now
             self.lookAtTitles()
+            // No longer paler, even when the same song comes back
+            if wasBetween { self.onChange?() }
         }
     }
 
@@ -338,6 +364,8 @@ final class MusicModule: YumiModule {
         nowPlayingWatch.stop()
         #endif
         systemNowPlaying = nil
+        betweenSongs?.cancel()
+        betweenSongs = nil
         artworkFrom = nil
         systemArtworkShown = nil
         largeArtwork = nil

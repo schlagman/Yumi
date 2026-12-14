@@ -17,6 +17,21 @@ import Foundation
         #expect(SystemNowPlaying.parse("") == nil)
     }
 
+    @Test func tellsTheMomentBetweenTwoSongs() {
+        let song = SystemNowPlaying(bundle: "company.thebrowser.dia", playing: true, title: "Lueur")
+        // As Dia goes on to the next song: no title, an empty one, then nothing playing
+        #expect(SystemNowPlaying.isBetweenSongs(SystemNowPlaying(bundle: "company.thebrowser.dia", playing: true), after: song))
+        #expect(SystemNowPlaying.isBetweenSongs(SystemNowPlaying(bundle: "company.thebrowser.dia", playing: true, title: " "), after: song))
+        #expect(SystemNowPlaying.isBetweenSongs(SystemNowPlaying(playing: false), after: song))
+        #expect(SystemNowPlaying.isBetweenSongs(nil, after: song))
+        // The next song, a pause, and nothing after nothing are not
+        var paused = song
+        paused.playing = false
+        #expect(!SystemNowPlaying.isBetweenSongs(SystemNowPlaying(bundle: "company.thebrowser.dia", playing: true, title: "Halo"), after: song))
+        #expect(!SystemNowPlaying.isBetweenSongs(paused, after: song))
+        #expect(!SystemNowPlaying.isBetweenSongs(SystemNowPlaying(playing: false), after: nil))
+    }
+
     @Test func aHelperCountsForItsApp() {
         let helper = SystemNowPlaying(bundle: "company.thebrowser.browser.helper", parent: "company.thebrowser.dia", playing: true)
         #expect(helper.isFrom("company.thebrowser.dia"))
