@@ -37,6 +37,9 @@ struct ModuleSnapshot: Identifiable, Equatable, Sendable {
     var progress: ModuleProgress? = nil
     /// A small picture the tile can show in place of its icon: the cover of a track. nil without one.
     var artwork: Data? = nil
+    /// True while what it shows is being replaced by what is not known yet (a track skipped, the
+    /// next one loading): the island draws it paler meanwhile.
+    var leaving: Bool = false
     /// Lyrics of the track playing: the line sung now, then the next ones. Empty for most modules.
     var lyrics: [String] = []
     /// Lines the activity view lists under the headline: one Claude Code session each, one pull

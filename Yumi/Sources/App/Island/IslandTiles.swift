@@ -214,6 +214,9 @@ private struct MusicTile: View {
                     Faint(text: module.subtitle)
                 }
             }
+            // A track skipped, the next one loading
+            .opacity(module.leaving ? 0.45 : 1)
+            .animation(.islandEase(0.25), value: module.leaving)
             if count > 0, !module.lyrics.isEmpty {
                 lyrics(Array(module.lyrics.prefix(count)))
             }
