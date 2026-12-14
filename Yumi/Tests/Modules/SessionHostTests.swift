@@ -66,6 +66,7 @@ import Foundation
         #expect(script?.contains(#"write text "'/a \"b\".txt' " newline no"#) == true)
         #expect(TerminalTab.typeScript("x", for: SessionOrigin(tty: "/dev/ttys004"), bundleID: TerminalTab.terminal) == nil)
         #expect(TerminalTab.typeScript("x", for: SessionOrigin(), bundleID: TerminalTab.iTerm) == nil)
+        #expect(TerminalTab.typeScript("'/a\nb.txt' ", for: iTerm, bundleID: TerminalTab.iTerm) == nil)
     }
 }
 
