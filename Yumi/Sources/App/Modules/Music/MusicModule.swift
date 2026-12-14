@@ -96,6 +96,8 @@ final class MusicModule: YumiModule {
     private var tabsRefused: Set<String> = []
     /// The tab each player was read from at the last look, for its cover and to move in its video.
     private var tabOf: [MusicPlayer: BrowserTab] = [:]
+    /// The video last found in the browser's history, for a pinned YouTube tab.
+    private var historyFound: BrowserTab?
     private var seekObserver: NSObjectProtocol?
 
     #if !APPSTORE
@@ -147,7 +149,7 @@ final class MusicModule: YumiModule {
                 }
                 // What macOS says it plays, whatever the window in front
                 if let system = systemNowPlaying, system.isFrom(id), let title = system.title?.nonEmptyTrimmed {
-                    let tab = BrowserTab.playing(title, among: browserTabs[id] ?? [])
+                    let tab = BrowserTab.playing(title, among: browserTabs[id] ?? []) ?? historyTab(title, browser: id)
                     let player: MusicPlayer = tab.map { $0.isMusic ? .youtubeMusic : .youtube } ?? .web
                     if found[player] == nil {
                         // A YouTube video keeps its title whole, as from a window: its channel is not an artist
@@ -206,6 +208,17 @@ final class MusicModule: YumiModule {
         // The cover macOS gives, then the tab's, larger, once it went on to another song
         showSystemArtwork()
         if let playing, let tab = tabOf[playing.player], tab.address != artworkFrom { fetchArtwork(playing) }
+    }
+
+    /// The video titled `title` from `browser`'s history, while one of its YouTube tabs answers no
+    /// video (a pinned tab gives its pinned address): its thumbnail is then the cover, as for any tab.
+    private func historyTab(_ title: String, browser: String) -> BrowserTab? {
+        guard browserTabs[browser]?.contains(where: { !$0.isMusic && MusicArtwork.videoID(in: $0.address) == nil }) == true else { return nil }
+        if let historyFound, historyFound.title == title { return historyFound }
+        guard let userData = BrowserTab.userData(of: browser),
+              let address = BrowserTab.historyVideo(titled: title, userData: userData) else { return nil }
+        historyFound = BrowserTab(title: title, address: address)
+        return historyFound
     }
 
     private static func windowTitles(of pid: pid_t) -> [String] {
@@ -303,6 +316,7 @@ final class MusicModule: YumiModule {
         artworkFrom = nil
         systemArtworkShown = nil
         tabOf = [:]
+        historyFound = nil
         if let seekObserver { NotificationCenter.default.removeObserver(seekObserver) }
         seekObserver = nil
         artwork = nil

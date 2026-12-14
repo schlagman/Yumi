@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// A YouTube tab, asked to the browser through AppleScript: its title and address. It tells
 /// YouTube from YouTube Music for the track macOS says the browser plays, and gives the video
@@ -49,4 +50,41 @@ struct BrowserTab: Equatable, Sendable {
     }
 
     var isMusic: Bool { address.contains("music.youtube.com") }
+
+    /// The folder of the browser's profiles, each with its history. nil for a browser not in `browsers`.
+    static func userData(of browser: String) -> URL? {
+        guard browsers.contains(browser) else { return nil }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Dia/User Data")
+    }
+
+    /// The address of the YouTube video titled `title` last visited, in the histories of the
+    /// profiles in `userData`: a pinned tab of Dia answers AppleScript with its pinned address
+    /// (youtube.com/), never the video it plays. Read on the Mac only, for this title only.
+    static func historyVideo(titled title: String, userData: URL) -> String? {
+        guard !title.isEmpty, let profiles = try? FileManager.default.contentsOfDirectory(atPath: userData.path) else { return nil }
+        let visits = profiles.compactMap { latestVideo(titled: title, in: userData.appendingPathComponent("\($0)/History")) }
+        return visits.max { $0.time < $1.time }?.address
+    }
+
+    /// shortcut: read without the lock the browser holds (immutable), so a visit it has not written
+    /// yet (it does every few seconds) is found at a later look.
+    private static func latestVideo(titled title: String, in file: URL) -> (address: String, time: Int64)? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        guard sqlite3_open_v2(file.absoluteString + "?immutable=1", &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK
+        else { return nil }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        let query = """
+            SELECT url, last_visit_time FROM urls
+            WHERE (url LIKE 'https://www.youtube.com/watch?%' OR url LIKE 'https://www.youtube.com/shorts/%') AND instr(title, ?1) > 0
+            ORDER BY last_visit_time DESC LIMIT 1
+            """
+        // SQLITE_TRANSIENT: SQLite copies the title, the Swift string is gone once the call returns
+        guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK,
+              sqlite3_bind_text(statement, 1, title, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW, let address = sqlite3_column_text(statement, 0) else { return nil }
+        return (String(cString: address), sqlite3_column_int64(statement, 1))
+    }
 }
