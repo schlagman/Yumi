@@ -72,7 +72,8 @@ enum TerminalTab {
     /// The script that types `text` at the prompt of the session, without pressing Return, or nil
     /// when the terminal cannot be asked. Only iTerm2 can write into one session through AppleScript.
     static func typeScript(_ text: String, for origin: SessionOrigin, bundleID: String) -> String? {
-        guard bundleID == iTerm else { return nil }
+        // A line break would be typed as Return and send the prompt: the clipboard is used instead
+        guard bundleID == iTerm, !text.contains(where: \.isNewline) else { return nil }
         var tests: [String] = []
         if let id = safe(origin.terminalSessionID) { tests.append("unique id of s is \"\(id)\"") }
         if let tty = safe(origin.tty) { tests.append("tty of s is \"\(tty)\"") }
