@@ -84,6 +84,7 @@ private struct LockScreenSpace {
         return LockScreenSpace(connection: connection, space: space, addWindows: unsafeBitCast(add, to: AddWindows.self))
     }
 
+    @MainActor
     func add(_ window: NSWindow) {
         _ = addWindows(connection, space, [NSNumber(value: window.windowNumber)] as CFArray, 7)
     }
