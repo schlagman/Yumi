@@ -91,6 +91,10 @@ final class MusicModule: YumiModule {
     /// The tab address the cover was looked for from, or the cover macOS gave for it.
     private var artworkFrom: String?
     private var systemArtworkShown: Data?
+    /// The larger cover shown over macOS's for the current track (its video's thumbnail, or Apple's).
+    private var largeArtwork: Data?
+    /// The track whose cover was last looked up in Apple's catalog.
+    private var catalogSearched: NowPlaying?
     /// The browsers asked for their tabs right now, and those that refused Yumi.
     private var askingTabs: Set<String> = []
     private var tabsRefused: Set<String> = []
@@ -244,9 +248,30 @@ final class MusicModule: YumiModule {
               let cover = system.artwork else { return false }
         guard cover != systemArtworkShown else { return true }
         systemArtworkShown = cover
+        // A larger cover already shown stays when it is this picture: macOS may give it again, or after it
+        if let largeArtwork, MusicArtwork.looksAlike(largeArtwork, cover) { return true }
+        largeArtwork = nil
         artwork = MusicArtwork.thumbnail(cover, square: playing.player == .youtubeMusic)
         onChange?()
+        if playing.player == .youtubeMusic, tabOf[.youtubeMusic].flatMap({ MusicArtwork.videoID(in: $0.address) }) == nil {
+            searchCatalog(playing, like: cover)
+        }
         return true
+    }
+
+    /// A YouTube Music song played from the bar at the bottom: its tab gives no address, so its cover
+    /// is looked up in Apple's catalog by its artist and title, once per song, when the person turned
+    /// it on. Shown only if it is the picture macOS gave.
+    private func searchCatalog(_ track: NowPlaying, like cover: Data) {
+        guard UserDefaults.standard.bool(forKey: MusicArtwork.catalogKey), catalogSearched?.isSameTrack(as: track) != true else { return }
+        catalogSearched = track
+        Task { @MainActor [weak self] in
+            guard let large = await MusicArtwork.catalogCover(artist: track.artist, title: track.title, like: cover),
+                  let self, self.playing?.isSameTrack(as: track) == true, self.largeArtwork == nil else { return }
+            self.largeArtwork = large
+            self.artwork = large
+            self.onChange?()
+        }
     }
 
     /// Asks `browser` for its YouTube tabs, for the next look. The first time may show the
@@ -315,6 +340,8 @@ final class MusicModule: YumiModule {
         systemNowPlaying = nil
         artworkFrom = nil
         systemArtworkShown = nil
+        largeArtwork = nil
+        catalogSearched = nil
         tabOf = [:]
         historyFound = nil
         if let seekObserver { NotificationCenter.default.removeObserver(seekObserver) }
@@ -347,6 +374,7 @@ final class MusicModule: YumiModule {
     private func trackChanged() {
         artwork = nil
         systemArtworkShown = nil
+        largeArtwork = nil
         lyrics = []
         guard let playing else { return }
         #if !APPSTORE
@@ -396,6 +424,7 @@ final class MusicModule: YumiModule {
                           // Over macOS's small cover only when it is the same picture: YouTube Music's
                           // address may still be the song before
                           self.systemArtworkShown.map({ MusicArtwork.looksAlike(large, $0) }) ?? true else { return }
+                    self.largeArtwork = large
                     self.artwork = large
                     self.onChange?()
                 }

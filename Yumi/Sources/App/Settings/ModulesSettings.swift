@@ -252,17 +252,20 @@ private struct ContributionsSection: View {
     }
 }
 
-/// Music: the lyrics, asked to LRCLIB only once turned on.
+/// Music: the lyrics, asked to LRCLIB, and YouTube Music's covers, asked to Apple, each only once turned on.
 private struct MusicSettingsSection: View {
     @AppStorage(Lyrics.enabledKey) private var lyrics = false
+    @AppStorage(MusicArtwork.catalogKey) private var catalogCovers = false
 
     var body: some View {
         Section {
             Toggle(loc("Afficher les paroles"), isOn: $lyrics)
+            Toggle(loc("Pochettes en grand pour YouTube Music"), isOn: $catalogCovers)
         } header: {
             Text("Musique")
         } footer: {
-            SettingsHelp(loc("Les paroles synchronisées viennent de LRCLIB (lrclib.net), gratuit et sans compte : je ne lui envoie que le titre et l'artiste du morceau. Musique et Spotify disent où en est le morceau ; pour YouTube et YouTube Music, je compte depuis le début du morceau, les paroles peuvent avoir un peu d'avance ou de retard. Dès le prochain morceau."))
+            SettingsHelp(loc("Les paroles synchronisées viennent de LRCLIB (lrclib.net), gratuit et sans compte : je ne lui envoie que le titre et l'artiste du morceau. Musique et Spotify disent où en est le morceau ; pour YouTube et YouTube Music, je compte depuis le début du morceau, les paroles peuvent avoir un peu d'avance ou de retard. Dès le prochain morceau.")
+                + "\n\n" + loc("Un morceau YouTube Music joué depuis la barre du bas n'a qu'une petite pochette : je cherche la grande dans le catalogue d'Apple Music, sans compte, en lui envoyant le titre et l'artiste, et je ne la garde que si c'est la même image. Dès le prochain morceau."))
         }
     }
 }

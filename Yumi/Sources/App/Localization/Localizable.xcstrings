@@ -1687,6 +1687,26 @@
         }
       }
     },
+    "Pochettes en grand pour YouTube Music": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large covers for YouTube Music"
+          }
+        }
+      }
+    },
+    "Un morceau YouTube Music joué depuis la barre du bas n'a qu'une petite pochette : je cherche la grande dans le catalogue d'Apple Music, sans compte, en lui envoyant le titre et l'artiste, et je ne la garde que si c'est la même image. Dès le prochain morceau.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A YouTube Music song played from the bar at the bottom only has a small cover: I look for the large one in Apple Music's catalog, without an account, sending it the title and the artist, and keep it only if it is the same picture. From the next song."
+          }
+        }
+      }
+    },
     "Agenda": {
       "localizations": {
         "en": {
