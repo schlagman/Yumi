@@ -171,17 +171,9 @@ import Foundation
 
     // MARK: Notes and weather
 
-    @Test func notesOnlySpeakUpForALateReminder() {
-        func live(_ reminders: [ReminderItem]) -> ModuleLive? {
-            NotesSummary.snapshot(notes: ["une note"], reminders: reminders, remindersAccess: .granted,
-                                  now: date(1, 10), calendar: calendar).live
-        }
-        #expect(live([]) == nil)
-        #expect(live([ReminderItem(id: "1", title: "Appeler Léa", due: date(1, 16), hasTime: true)]) == nil)
-        let late = live([ReminderItem(id: "1", title: "Appeler Léa", due: date(1, 9), hasTime: true)])
-        #expect(late?.text == "Rappel : Appeler Léa")
-        #expect(late?.priority == ModuleLivePriority.ambient)
-        #expect(late?.controls == [ModuleControl(id: "primary", symbol: "checkmark", label: "Terminé")])
+    @Test func theToDoStaysOutOfTheFoldedIsland() {
+        #expect(NotesSummary.snapshot(tasks: []).live == nil)
+        #expect(NotesSummary.snapshot(tasks: [TodoItem(text: "Appeler Léa", added: date(1, 9))]).live == nil)
     }
 
     @Test func weatherStaysOutOfTheFoldedIsland() {

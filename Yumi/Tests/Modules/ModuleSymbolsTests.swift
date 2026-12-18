@@ -36,9 +36,7 @@ import Foundation
             AgendaSummary.snapshot(events: [], access: .granted, now: date(10), calendar: calendar),
             AgendaSummary.snapshot(events: [event], access: .granted, now: date(10), calendar: calendar),
             AgendaSummary.snapshot(events: [joinable], access: .granted, now: date(10), calendar: calendar),
-            NotesSummary.snapshot(notes: [], reminders: [], remindersAccess: .notDetermined, now: date(10), calendar: calendar),
-            NotesSummary.snapshot(notes: ["a"], reminders: [ReminderItem(id: "1", title: "x", due: date(9), hasTime: true)],
-                                  remindersAccess: .granted, now: date(10), calendar: calendar),
+            NotesSummary.snapshot(tasks: []), NotesSummary.snapshot(tasks: [TodoItem(text: "a", added: nil)]),
             MusicSummary.snapshot(nil, canControl: true), MusicSummary.snapshot(lueur, canControl: true),
             MusicSummary.snapshot(paused, canControl: true), MusicSummary.snapshot(lueur, canControl: false),
             WeatherSummary.snapshot(.loading, now: date(10), calendar: calendar),
@@ -60,7 +58,7 @@ import Foundation
     @Test func eachModuleHasItsOwnSymbol() {
         #expect(ClaudeSessions.snapshot([]).symbol == "terminal.fill")
         #expect(AgendaSummary.snapshot(events: [], access: .granted, now: date(10), calendar: calendar).symbol == "calendar")
-        #expect(NotesSummary.snapshot(notes: [], reminders: [], remindersAccess: .granted, now: date(10), calendar: calendar).symbol == "note.text")
+        #expect(NotesSummary.snapshot(tasks: []).symbol == "checklist")
         #expect(FocusTimer().snapshot(now: date(10)).symbol == "timer")
         #expect(MusicSummary.snapshot(nil, canControl: true).symbol == "music.note")
         #expect(WeatherSummary.snapshot(.loading, now: date(10), calendar: calendar).symbol == "cloud.sun.fill")
