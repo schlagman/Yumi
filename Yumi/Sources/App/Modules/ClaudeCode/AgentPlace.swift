@@ -54,7 +54,7 @@ enum AgentPlace {
         return model(inTranscript: URL(fileURLWithPath: path))
     }
 
-    /// Reads only the end of the transcript: the last `"model":"…"` it holds.
+    /// Reads only the end of the transcript: the model of its last assistant message.
     static func model(inTranscript url: URL, tail: UInt64 = 64 * 1024) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
@@ -64,12 +64,18 @@ enum AgentPlace {
         return lastModel(in: text)
     }
 
+    /// The model of the last assistant message: an Agent call in its content names the model of
+    /// a subagent, never the session's.
     static func lastModel(in text: String) -> String? {
-        guard let range = text.range(of: "\"model\":\"", options: .backwards) else { return nil }
-        let rest = text[range.upperBound...]
-        guard let end = rest.firstIndex(of: "\"") else { return nil }
-        let model = String(rest[..<end])
-        return model.isEmpty || model == "<synthetic>" ? nil : model
+        for line in text.split(separator: "\n").reversed() where line.contains("\"assistant\"") {
+            guard let data = line.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  object["type"] as? String == "assistant",
+                  let model = (object["message"] as? [String: Any])?["model"] as? String,
+                  !model.isEmpty, model != "<synthetic>" else { continue }
+            return model
+        }
+        return nil
     }
 
     /// "claude-opus-4-5-20251101" reads "Opus 4.5"; another name stays as it is.

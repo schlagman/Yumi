@@ -14,7 +14,11 @@ import Testing
     }
 
     @Test func findsTheLastModelOfATranscript() {
-        let text = #"{"message":{"model":"claude-sonnet-4-5"}}"# + "\n" + #"{"message":{"model":"claude-opus-4-5-20251101"}}"#
+        let text = [#"{"type":"assistant","message":{"model":"claude-sonnet-4-5","content":[]}}"#,
+                    // An Agent call names its subagent's model after the message's own
+                    #"{"type":"assistant","message":{"model":"claude-opus-4-5-20251101","content":[{"type":"tool_use","name":"Agent","input":{"model":"sonnet"}}]}}"#,
+                    #"{"type":"user","message":{"content":[{"type":"tool_result","content":"\"model\":\"haiku\""}]}}"#,
+                    #"{"type":"assistant","message":{"model":"<synthetic>","content":[]}}"#].joined(separator: "\n")
         #expect(AgentPlace.lastModel(in: text) == "claude-opus-4-5-20251101")
         #expect(AgentPlace.model(in: ["model": ["id": "claude-haiku-4-5", "display_name": "Haiku"]]) == "claude-haiku-4-5")
     }

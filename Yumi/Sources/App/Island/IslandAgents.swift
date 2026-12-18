@@ -86,7 +86,7 @@ struct AgentsSheet: View {
         let done = row.state != .busy && !waits
         return Button {
             // A request to allow is answered on the approval; a question is read in full here
-            if waits, HookServer.shared.hasPendingApproval { IslandActions.go(.approval) }
+            if waits, HookServer.shared.showsApproval(of: row.id) { IslandActions.go(.approval) }
             else { withAnimation(.islandSpring(0.4)) { opened = row.id } }
         } label: {
             HStack(spacing: 12) {
@@ -97,7 +97,8 @@ struct AgentsSheet: View {
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(0.15)))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(row.place ?? row.title).font(IslandTheme.text(13.5, .bold)).lineLimit(1)
+                        // A folder that is not a repository is often the Claude app's scratch one: its title says more
+                        Text(row.isRepository ? (row.place ?? row.title) : row.title).font(IslandTheme.text(13.5, .bold)).lineLimit(1)
                         if let branch = row.branch {
                             Text(verbatim: "⎇ \(branch)").font(.system(size: 11, design: .monospaced)).foregroundStyle(IslandTheme.muted).lineLimit(1)
                         } else if !row.isRepository, row.place != nil {
