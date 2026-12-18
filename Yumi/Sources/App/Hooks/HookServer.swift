@@ -1013,12 +1013,12 @@ private func hookScriptTemplate(header: String, summary: String, socketPath: Str
 # \(summary)
 import sys, json, os, socket, subprocess, glob, re
 
-def claude_app_session(event):
+def claude_app_session(event, processes):
     # The Claude app gives each session an id (local_...) and files it with its title and, for a
     # side session, the session it came from. That file is not documented: anything unexpected
     # leaves the fields out, and only the title and the parent are read. The frequent tool hooks read the title only.
     sid = os.environ.get('CLAUDE_CODE_HOST_SESSION_ID', '')
-    if not re.fullmatch('local_[0-9a-f-]{36}', sid):
+    if not re.fullmatch('local_[0-9a-f-]{36}', sid) or not started_by_claude_app(processes):
         return {}
     found = {'host_session_id': sid}
     pattern = os.path.expanduser('~/Library/Application Support/Claude/claude-code-sessions/*/*/' + sid + '.json')
@@ -1052,6 +1052,15 @@ def claude_app_session(event):
     except Exception:
         pass
     return found
+
+def started_by_claude_app(processes):
+    # Every process below a session of the app inherits its id, a `claude -p` run by one of its
+    # tools included: the id is this session's only when the Claude Code nearest above the hook
+    # was started by the app itself, not by a shell.
+    for i, args in enumerate(processes):
+        if re.search('(^|/)claude( |$)', args):
+            return i + 1 < len(processes) and '/Claude.app/Contents/' in processes[i + 1]
+    return False
 
 def ancestors():
     # The command lines of the processes above the hook, nearest first: the app tells from
@@ -1109,8 +1118,9 @@ def main():
     payload.setdefault('iterm_session_id', env.get('ITERM_SESSION_ID', ''))
     payload.setdefault('term_session_id', env.get('TERM_SESSION_ID', ''))
     payload.setdefault('bundle_id', env.get('__CFBundleIdentifier', ''))
-    payload.setdefault('yumi_processes', ancestors())
-    payload.update(claude_app_session(payload.get('hook_event_name', '')))
+    processes = ancestors()
+    payload.setdefault('yumi_processes', processes)
+    payload.update(claude_app_session(payload.get('hook_event_name', ''), processes))
     if 'tty' not in payload:
         payload['tty'] = find_tty()
     if 'cwd' not in payload or not payload['cwd']:
