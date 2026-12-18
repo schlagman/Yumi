@@ -107,6 +107,11 @@ final class MusicModule: YumiModule {
     private var tabOf: [MusicPlayer: BrowserTab] = [:]
     /// The video last found in the browser's history, for a pinned YouTube tab.
     private var historyFound: BrowserTab?
+    /// The title last looked for in that history, when, and whether the answer came. Read off the
+    /// main thread; a title not found is asked again only after `historyRetry` (Dia writes its
+    /// history every few seconds), not at every look.
+    private var historySearch: (title: String, at: Date, answered: Bool)?
+    private static let historyRetry: TimeInterval = 10
     private var seekObserver: NSObjectProtocol?
 
     #if !APPSTORE
@@ -188,6 +193,9 @@ final class MusicModule: YumiModule {
             // Not Dia's: the page in front is rarely what plays there (a contact card is not a song)
             if browser, !knownSite, BrowserFallback.canTellItsSound(id), !BrowserTab.browsers.contains(id) { unknowns.append((id, name, titles)) }
         }
+        // The history is being read: the look is done again once it answers, so a video is not
+        // shown a moment as a page of the browser
+        if historySearch?.answered == false { return }
         var heard: Set<String> = []
         // A page of Dia's that macOS says plays is already shown as `.web`
         if !unknowns.isEmpty, found[.web] == nil {
@@ -224,10 +232,18 @@ final class MusicModule: YumiModule {
     private func historyTab(_ title: String, browser: String) -> BrowserTab? {
         guard browserTabs[browser]?.contains(where: { !$0.isMusic && MusicArtwork.videoID(in: $0.address) == nil }) == true else { return nil }
         if let historyFound, historyFound.title == title { return historyFound }
-        guard let userData = BrowserTab.userData(of: browser),
-              let address = BrowserTab.historyVideo(titled: title, userData: userData) else { return nil }
-        historyFound = BrowserTab(title: title, address: address)
-        return historyFound
+        if let historySearch, historySearch.title == title, Date().timeIntervalSince(historySearch.at) < Self.historyRetry { return nil }
+        historySearch = (title, Date(), false)
+        Task { [weak self] in
+            let address = await Task.detached(priority: .userInitiated) {
+                BrowserTab.userData(of: browser).flatMap { BrowserTab.historyVideo(titled: title, userData: $0) }
+            }.value
+            guard let self, self.historySearch?.title == title else { return }
+            self.historySearch?.answered = true
+            if let address { self.historyFound = BrowserTab(title: title, address: address) }
+            if self.titleWatch != nil { self.lookAtTitles() }
+        }
+        return nil
     }
 
     private static func windowTitles(of pid: pid_t) -> [String] {
@@ -372,6 +388,7 @@ final class MusicModule: YumiModule {
         catalogSearched = nil
         tabOf = [:]
         historyFound = nil
+        historySearch = nil
         if let seekObserver { NotificationCenter.default.removeObserver(seekObserver) }
         seekObserver = nil
         artwork = nil
@@ -440,8 +457,9 @@ final class MusicModule: YumiModule {
             let shown = showSystemArtwork()
             // Read from the tab: its address is already known
             if let tab = tabOf[track.player] {
-                // The tab still shows the song before: its cover comes once it moves on
-                guard tab.address != artworkFrom else { return }
+                // YouTube Music's tab may still show the song before: its cover comes once it moves
+                // on. A video's tab is found by its title, so it is this one, even seen before.
+                guard track.player == .youtube || tab.address != artworkFrom else { return }
                 artworkFrom = tab.address
                 let urls = MusicArtwork.imageURLs(from: tab.address, player: track.player)
                 guard !urls.isEmpty else { return }
