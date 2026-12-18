@@ -114,8 +114,14 @@ targets:
           mkdir -p "$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           archs=""
           for arch in $ARCHS; do archs="$archs -arch $arch"; done
+          lib="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/YumiNowPlaying.dylib"
           xcrun clang -dynamiclib -fobjc-arc $archs -isysroot "$SDKROOT" -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-            -framework Foundation -o "$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/YumiNowPlaying.dylib" "$SRCROOT/NowPlaying/YumiNowPlaying.m"
+            -framework Foundation -o "$lib" "$SRCROOT/NowPlaying/YumiNowPlaying.m"
+          # Xcode signs only the code it copies itself: signed here with the app's identity (every
+          # architecture, hardened runtime, the timestamp of OTHER_CODE_SIGN_FLAGS), for notarization.
+          if [ "$CODE_SIGNING_ALLOWED" = "YES" ] && [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime $OTHER_CODE_SIGN_FLAGS "$lib"
+          fi
 
   YumiAppStore:
     type: application
