@@ -242,6 +242,8 @@ struct SessionBoard: Equatable, Sendable {
         var since: Date
         /// The session closed: it is no longer in the store.
         var closed = false
+        /// Its repository and branch, read from the disk when the session changes, never at a publish.
+        var place: AgentPlace.Place?
     }
 
     private var seen: [SessionID: Seen] = [:]
@@ -264,9 +266,11 @@ struct SessionBoard: Equatable, Sendable {
             if departed[session.id] == phase { continue }
             departed[session.id] = nil
             if let old = seen[session.id], !old.closed, old.phase == phase {
+                guard old.session != session else { continue }
                 seen[session.id]?.session = session
+                seen[session.id]?.place = Self.place(of: session)
             } else {
-                seen[session.id] = Seen(session: session, phase: phase, since: now)
+                seen[session.id] = Seen(session: session, phase: phase, since: now, place: Self.place(of: session))
             }
         }
         for (id, entry) in seen where Self.expired(entry, now: now) {
@@ -425,6 +429,10 @@ struct SessionBoard: Equatable, Sendable {
         }
     }
 
+    private static func place(of session: Session) -> AgentPlace.Place? {
+        AgentPlace.place(of: session.origin?.workingDirectory ?? "")
+    }
+
     private static func row(_ entry: Seen) -> ModuleRow {
         let session = entry.session
         var row = ModuleRow(id: session.id.value, title: ClaudeSessions.projectName(session), detail: "",
@@ -432,7 +440,7 @@ struct SessionBoard: Equatable, Sendable {
                             action: SessionHost.kind(of: session.origin) == nil ? nil : session.id.value)
         row.actionLabel = SessionHost.openLabel(for: session.origin)
         row.agent = session.agent.name
-        if let place = AgentPlace.place(of: session.origin?.workingDirectory ?? "") {
+        if let place = entry.place {
             row.place = place.name
             row.isRepository = place.isRepository
             row.branch = place.branch

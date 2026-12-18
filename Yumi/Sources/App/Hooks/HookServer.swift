@@ -379,6 +379,10 @@ final class HookServer: @unchecked Sendable {
     @MainActor
     var hasPendingApproval: Bool { !approvals.isEmpty }
 
+    /// True while the request on screen is `session`'s.
+    @MainActor
+    func showsApproval(of session: String) -> Bool { approvals.first?.sessionID.value == session }
+
     // MARK: - Island helpers
 
     @MainActor
