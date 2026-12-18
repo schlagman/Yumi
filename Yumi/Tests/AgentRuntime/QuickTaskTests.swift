@@ -87,6 +87,8 @@ private func day(_ d: Int, month: Int = 10) -> DateComponents { DateComponents(y
 
     @Test func destination() {
         let store = defaults()
+        #expect(QuickTaskDestination.stored(store) == .local)
+        store.set("reminders", forKey: QuickTaskDestination.defaultsKey)
         #expect(QuickTaskDestination.stored(store) == .reminders)
         store.set("notion", forKey: QuickTaskDestination.defaultsKey)
         #expect(QuickTaskDestination.stored(store) == .notion)

@@ -100,7 +100,7 @@ struct GeneralSettings: View {
 /// The quick task: its shortcut, and where the task goes.
 private struct QuickTaskSettingsSection: View {
     @AppStorage(QuickTaskShortcut.enabledKey) private var enabled = true
-    @AppStorage(QuickTaskDestination.defaultsKey) private var destination = QuickTaskDestination.reminders.rawValue
+    @AppStorage(QuickTaskDestination.defaultsKey) private var destination = QuickTaskDestination.local.rawValue
     @AppStorage(QuickTaskDestination.notionBaseKey) private var base = ""
     @State private var flags = QuickTaskShortcut.stored()?.flags ?? QuickTaskShortcut.standard.flags
     @State private var code = QuickTaskShortcut.stored()?.keyCode ?? QuickTaskShortcut.standard.keyCode
@@ -127,6 +127,7 @@ private struct QuickTaskSettingsSection: View {
                 .onChange(of: code) { _, _ in save() }
             }
             Picker("Ajouter dans", selection: $destination) {
+                Text("Yumi (sur ce Mac)").tag(QuickTaskDestination.local.rawValue)
                 Text("Rappels").tag(QuickTaskDestination.reminders.rawValue)
                 Text(verbatim: "Notion").tag(QuickTaskDestination.notion.rawValue)
             }
@@ -143,7 +144,9 @@ private struct QuickTaskSettingsSection: View {
         } header: {
             Text("Tâche rapide")
         } footer: {
-            SettingsHelp(destination == QuickTaskDestination.notion.rawValue
+            SettingsHelp(destination == QuickTaskDestination.local.rawValue
+                ? loc("Le raccourci ouvre l'île sur « Nouvelle tâche ». Je garde la tâche dans une liste sur ce Mac (todo.txt, à côté de mes notes) ; cochée, elle disparaît.")
+                : destination == QuickTaskDestination.notion.rawValue
                 ? loc("Le raccourci ouvre l'île sur « Nouvelle tâche ». J'y lis une date simple (« demain », « jeudi 15h »). Notion est hors de ton Mac : je te demande ton accord à chaque tâche.")
                 : loc("Le raccourci ouvre l'île sur « Nouvelle tâche ». J'y lis une date simple (« demain », « jeudi 15h »). J'ajoute le rappel dans ta liste par défaut, après ton accord."))
         }
