@@ -114,8 +114,9 @@ final class ClaudeCodeModule: YumiModule {
         guard ordered != self.sessions else { return }
         self.sessions = ordered
         board.update(ordered)
-        // A journal lives as long as its session is in the list (a finished one, a moment more)
-        ClaudeSessionJournals.shared.keep(only: Set(board.rows().map(\.id)))
+        // A journal lives as long as its session is in the store (its context carries from turn to
+        // turn, even once seen) or in the list (a finished one, a moment more)
+        ClaudeSessionJournals.shared.keep(only: Set(board.rows().map(\.id) + ordered.map(\.id.value)))
         scheduleDeparture()
         watchArchives()
         onChange?()
