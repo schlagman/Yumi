@@ -24,6 +24,11 @@ static NSString *last;
 
 static id orNull(id value) { return value ?: [NSNull null]; }
 
+// A live stream's infinite duration (or a NaN) would make NSJSONSerialization throw and end perl.
+static id finiteOrNull(id value) {
+    return [value isKindOfClass:[NSNumber class]] && isfinite([value doubleValue]) ? value : [NSNull null];
+}
+
 static void write_line(NSDictionary *info, BOOL playing, id client) {
     NSString *(^text)(NSString *) = ^NSString *(NSString *key) {
         id value = info[key];
@@ -38,8 +43,8 @@ static void write_line(NSDictionary *info, BOOL playing, id client) {
         @"title": orNull(text(@"kMRMediaRemoteNowPlayingInfoTitle")),
         @"artist": orNull(text(@"kMRMediaRemoteNowPlayingInfoArtist")),
         @"album": orNull(text(@"kMRMediaRemoteNowPlayingInfoAlbum")),
-        @"duration": orNull(info[@"kMRMediaRemoteNowPlayingInfoDuration"]),
-        @"elapsed": orNull(info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"]),
+        @"duration": finiteOrNull(info[@"kMRMediaRemoteNowPlayingInfoDuration"]),
+        @"elapsed": finiteOrNull(info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"]),
         @"timestamp": [stamp isKindOfClass:[NSDate class]] ? @(stamp.timeIntervalSince1970) : [NSNull null],
         @"artwork": [artwork isKindOfClass:[NSData class]] ? [artwork base64EncodedStringWithOptions:0] : [NSNull null],
     };
