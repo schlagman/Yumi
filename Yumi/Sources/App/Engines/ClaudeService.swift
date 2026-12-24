@@ -361,6 +361,11 @@ final class ClaudeService {
         }
     }
 
+    /// A past conversation is back on screen: whichever engine answers next knows what was said.
+    func resumeConversation(_ exchanges: [(person: String, yumi: String)]) {
+        for exchange in exchanges { remember(exchange.person, answeredWith: exchange.yumi) }
+    }
+
     // MARK: - Chat through Claude Code
 
     #if !APPSTORE

@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ChatArchiveStore.shared.keep(AppState.shared.chatHistory)
         // A chat answer still being written would leave its Claude Code process behind.
         ClaudeService.shared.clearConversation(remember: false)
     }

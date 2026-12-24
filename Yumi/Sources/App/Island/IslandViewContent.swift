@@ -217,6 +217,9 @@ struct IslandTalkView: View {
     /// stays on screen until the reply shows up in the history, so that the live answer
     /// becomes the final one without a blank in between.
     @State private var held: String?
+    /// The past conversations are shown in place of the current one.
+    @State private var showHistory = false
+    @ObservedObject private var archive = ChatArchiveStore.shared
     @FocusState private var focused: Bool
 
     /// The island grows with the conversation up to `IslandConst.openHeightMax`; past
@@ -255,8 +258,40 @@ struct IslandTalkView: View {
     }
 
     var body: some View {
-        let lines = lines
         VStack(alignment: .leading, spacing: 8) {
+            historyBar
+            if showHistory {
+                ChatHistoryList { withAnimation(.islandSpring(0.4)) { showHistory = false } }
+            } else {
+                conversation
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The past conversations, and a fresh start. Out of reach while Yumi answers: his answer
+    /// belongs to the conversation it was asked in.
+    @ViewBuilder private var historyBar: some View {
+        if showHistory || !archive.past.isEmpty || !state.chatHistory.isEmpty {
+            HStack(spacing: 12) {
+                if showHistory || !archive.past.isEmpty {
+                    TextButton(label: showHistory ? loc("‹ La conversation") : loc("Historique (\(archive.past.count))")) {
+                        withAnimation(.islandSpring(0.4)) { showHistory.toggle() }
+                    }
+                }
+                if !state.chatHistory.isEmpty, !showHistory {
+                    TextButton(label: loc("Nouvelle conversation")) {
+                        withAnimation(.islandSpring(0.4)) { IslandActions.newConversation() }
+                    }
+                }
+            }
+            .disabled(state.chatLive != nil || [.thinking, .working, .searching, .approval].contains(state.stateOverride))
+        }
+    }
+
+    private var conversation: some View {
+        let lines = lines
+        return VStack(alignment: .leading, spacing: 8) {
             if let contextName {
                 // A control, not a label: one click detaches what is in front, one click attaches it again.
                 Button { state.contextAttached.toggle() } label: {
