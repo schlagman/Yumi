@@ -2,9 +2,10 @@ import SwiftUI
 import EventKit
 
 // The quick task (Réglages > Général, ⌥ Espace by default): a single field « Nouvelle tâche »,
-// Enter adds it to the destination of the settings through the agent runtime (the same tool,
-// approval and check as when Yumi is asked in words), and under it the day's list of that
-// destination, each line with a circle to tick. Escape folds the island.
+// Enter adds it to the destination of the settings: Yumi's own list on this Mac, written here,
+// or Reminders and Notion through the agent runtime (the same tool, approval and check as when
+// Yumi is asked in words). Under it the list of that destination (the day's for Reminders and
+// Notion), each line with a circle to tick. Escape folds the island.
 
 /// One line of the day's list.
 struct QuickTaskItem: Identifiable, Equatable {
@@ -13,11 +14,15 @@ struct QuickTaskItem: Identifiable, Equatable {
     /// "15:00", empty for a task of the whole day.
     var time: String
     var late: Bool
+    /// When a task of Yumi's own list was written. nil for the others.
+    var added: Date? = nil
 }
 
 @MainActor
 final class QuickTaskBoard: ObservableObject {
     static let shared = QuickTaskBoard()
+    /// Yumi's own list, whatever the settings say: the sheet of the to-do module.
+    static let todo = QuickTaskBoard(fixed: .local)
 
     @Published private(set) var items: [QuickTaskItem] = []
     /// What happened to the last task typed, or why the list cannot be read.
@@ -28,13 +33,19 @@ final class QuickTaskBoard: ObservableObject {
     private let reminders = EKEventStore()
     private var notionTasks: [NotionTask] = []
     var parser = QuickTaskParser()
+    private let fixed: QuickTaskDestination?
 
-    var destination: QuickTaskDestination { QuickTaskDestination.stored() }
+    init(fixed: QuickTaskDestination? = nil) {
+        self.fixed = fixed
+    }
+
+    var destination: QuickTaskDestination { fixed ?? QuickTaskDestination.stored() }
     var notionBase: String? { QuickTaskDestination.notionBase(among: NotionBases.load().map(\.name)) }
 
     /// Where the task goes, in words, for the field's subtitle.
     var destinationLabel: String {
         switch destination {
+        case .local: return loc("Dans Yumi")
         case .reminders: return loc("Dans Rappels")
         case .notion: return notionBase.map { loc("Dans Notion, \($0)") } ?? loc("Dans Notion")
         }
@@ -52,6 +63,15 @@ final class QuickTaskBoard: ObservableObject {
         let draft = parser.parse(text)
         guard !draft.title.isEmpty, !busy else { return false }
         let destination = destination
+        if destination == .local {
+            // The person's own act, and the list stays on the Mac: no approval. The text is kept
+            // whole, a day written in it included.
+            guard let task = TodoStore.local.add(text) else { note = loc("Pas ajouté."); return false }
+            note = loc("Ajouté : \(task)")
+            loadLocal()
+            NotificationCenter.default.post(name: .todoChanged, object: nil)
+            return true
+        }
         if destination == .notion, notionBase == nil {
             note = NotionBases.load().isEmpty ? loc("Choisis une base Notion dans les réglages.") : loc("Choisis la base Notion dans Réglages > Général.")
             return false
@@ -77,6 +97,7 @@ final class QuickTaskBoard: ObservableObject {
 
     func reload() async {
         switch destination {
+        case .local: loadLocal()
         case .reminders: await loadReminders()
         case .notion: await loadNotion()
         }
@@ -85,6 +106,11 @@ final class QuickTaskBoard: ObservableObject {
     func tick(_ item: QuickTaskItem) {
         guard !ticking.contains(item.id) else { return }
         switch destination {
+        case .local:
+            // Ticked is done: the task leaves the list and the file.
+            guard TodoStore.local.remove(item.title) else { note = loc("Je n'ai pas pu cocher la tâche."); return }
+            withAnimation(.islandSpring(0.35)) { loadLocal() }
+            NotificationCenter.default.post(name: .todoChanged, object: nil)
         case .reminders:
             // A click on the circle is the person's own act, as in the Notes module.
             guard let reminder = reminders.calendarItem(withIdentifier: item.id) as? EKReminder else { return }
@@ -102,6 +128,13 @@ final class QuickTaskBoard: ObservableObject {
                 await reload()
                 ticking.remove(item.id)
             }
+        }
+    }
+
+    private func loadLocal() {
+        // The place in the list keeps two identical lines apart
+        items = TodoStore.local.load().enumerated().map { index, task in
+            QuickTaskItem(id: "\(index)|\(task.text)", title: task.text, time: "", late: false, added: task.added)
         }
     }
 
@@ -157,12 +190,14 @@ struct QuickTaskActivity: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private let listLimit: CGFloat = 150
+    @State private var listHeight: CGFloat = 0
+    /// Past this, the cards scroll: the island stays under `IslandConst.openHeightMax`.
+    private static let listLimit: CGFloat = 200
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                TextField("", text: $text, prompt: Text("Nouvelle tâche").foregroundStyle(IslandTheme.faint))
+                TextField("", text: $text, prompt: Text("Écris une tâche…").foregroundStyle(IslandTheme.faint))
                     .textFieldStyle(.plain)
                     .font(IslandTheme.text(13, .regular))
                     .foregroundStyle(IslandTheme.fg)
@@ -177,18 +212,24 @@ struct QuickTaskActivity: View {
             .background(RoundedRectangle(cornerRadius: 19).fill(Color.white.opacity(0.1)))
             .riseIn(0)
 
-            ActSub(text: hint).riseIn(1)
+            if let hint { ActSub(text: hint).riseIn(1) }
 
             if board.items.isEmpty {
-                ActSub(text: loc("Rien pour aujourd'hui.")).riseIn(2)
+                ActSub(text: board.destination == .local ? loc("Rien à faire pour l'instant.") : loc("Rien pour aujourd'hui.")).riseIn(2)
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(board.items) { item in line(item) }
+                // The cards of the agents' sheet (IslandAgents.swift): a group title, then one card a task
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: "\(loc("Mes tâches").uppercased()) · \(board.items.count)")
+                        .font(IslandTheme.text(10.5, .bold)).tracking(0.8)
+                        .foregroundStyle(Color(hex: "#F2C744"))
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(board.items) { card($0) }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
+                    .frame(height: min(max(listHeight, 1), Self.listLimit))
                 }
-                .frame(maxHeight: listLimit)
-                .fixedSize(horizontal: false, vertical: board.items.count <= 5)
                 .riseIn(2)
             }
         }
@@ -199,9 +240,11 @@ struct QuickTaskActivity: View {
         }
     }
 
-    /// What was read in the text, where it goes, or what happened to the last task.
-    private var hint: String {
+    /// What was read in the text, where it goes, or what happened to the last task. Nothing
+    /// for Yumi's own list, unless something happened.
+    private var hint: String? {
         if let note = board.note, text.isEmpty { return note }
+        if board.destination == .local { return nil }
         let draft = board.parser.parse(text)
         guard draft.day != nil else { return board.destinationLabel }
         return "\(board.destinationLabel) · \(when(draft))"
@@ -221,33 +264,36 @@ struct QuickTaskActivity: View {
         return text
     }
 
-    private func line(_ item: QuickTaskItem) -> some View {
-        HStack(spacing: 0) {
+    /// A task as an agent's card: the circle to tick, the task, when it is due or was written.
+    private func card(_ item: QuickTaskItem) -> some View {
+        let when = item.time.isEmpty ? item.added?.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) : item.time
+        return HStack(spacing: 12) {
             Button { board.tick(item) } label: {
                 Image(systemName: board.ticking.contains(item.id) ? "circle.dotted" : "circle")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 17))
                     .foregroundStyle(item.late ? IslandTheme.amber : IslandTheme.muted)
-                    .frame(width: 20, height: 24)
+                    .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(loc("Marquer comme terminée"))
             .accessibilityLabel(loc("Marquer « \(item.title) » comme terminée"))
             Text(item.title)
-                .font(IslandTheme.text(12, .semibold))
+                .font(IslandTheme.text(13.5, .bold))
                 .foregroundStyle(IslandTheme.fg)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !item.time.isEmpty {
-                Text(item.time)
-                    .font(IslandTheme.round(11, .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(IslandTheme.faint)
-                    .padding(.trailing, 7)
+            if let when {
+                Text(when)
+                    .font(IslandTheme.text(11).monospacedDigit())
+                    .foregroundStyle(item.late ? IslandTheme.amber : IslandTheme.muted)
+                    .lineLimit(1)
             }
         }
-        .frame(height: 24)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.05)))
+        .transition(.opacity.combined(with: .move(edge: .leading)))
     }
 
     private func add() {

@@ -2,6 +2,9 @@ import Foundation
 
 /// Where a task typed in the quick field goes. Chosen in Réglages > Général.
 enum QuickTaskDestination: String, CaseIterable, Sendable {
+    /// Yumi's own list on this Mac (`TodoStore`), the default: written by the field itself, no
+    /// tool and no approval, as nothing leaves the Mac. The chat has no tool for it: it uses Reminders.
+    case local
     /// The default list of the Reminders app, on this Mac: `add_reminder`, a medium approval.
     case reminders
     /// A Notion database: `add_notion_task`, a high approval, asked every time.
@@ -12,7 +15,7 @@ enum QuickTaskDestination: String, CaseIterable, Sendable {
     static let notionBaseKey = "quickTaskNotionBase"
 
     static func stored(_ defaults: UserDefaults = .standard) -> QuickTaskDestination {
-        defaults.string(forKey: defaultsKey).flatMap(QuickTaskDestination.init(rawValue:)) ?? .reminders
+        defaults.string(forKey: defaultsKey).flatMap(QuickTaskDestination.init(rawValue:)) ?? .local
     }
 
     /// The database to write to: the one chosen when it still exists, the only one otherwise.
@@ -24,7 +27,7 @@ enum QuickTaskDestination: String, CaseIterable, Sendable {
 
     var toolID: String {
         switch self {
-        case .reminders: "add_reminder"
+        case .reminders, .local: "add_reminder"
         case .notion: "add_notion_task"
         }
     }
@@ -67,13 +70,13 @@ enum QuickTask {
         var arguments: ToolArguments = ["title": .string(draft.title)]
         if let date = draft.dateArgument { arguments["date"] = .string(date) }
         switch destination {
-        case .reminders:
+        case .reminders, .local:
             if let time = draft.timeArgument { arguments["time"] = .string(time) }
         case .notion:
             // A Notion task takes a day; the time stays out rather than be lost silently in the title.
             if let base { arguments["base"] = .string(base) }
         }
-        let intent = destination == .reminders ? loc("Ajouter « \(draft.title) » à Rappels") : loc("Ajouter « \(draft.title) » à Notion")
+        let intent = destination == .notion ? loc("Ajouter « \(draft.title) » à Notion") : loc("Ajouter « \(draft.title) » à Rappels")
         let id = destination.toolID
         let step = AgentStep(id: "step-1", description: intent, toolID: id, arguments: arguments, requiresApproval: true)
         return (AgentPlan(goal: intent, steps: [step], estimatedRisk: .write, requiredTools: [id], plannedBy: "island"),

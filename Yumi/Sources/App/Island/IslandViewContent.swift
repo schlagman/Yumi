@@ -146,6 +146,9 @@ struct IslandOpenLayer: View {
     @ViewBuilder private func sheetBody(id: String?, module: ModuleSnapshot?) -> some View {
         if id == IslandModel.tasksID {
             HStack(alignment: .top, spacing: 14) { YumiSlot(width: 52); QuickTaskActivity() }
+        } else if id == "notes" {
+            // The to-do: written and ticked here, always in Yumi's own list
+            HStack(alignment: .top, spacing: 14) { YumiSlot(width: 52); QuickTaskActivity(board: .todo) }
         } else if let module, module.id == IslandModel.agentModuleID, !module.rows.isEmpty {
             let chosen = module.rows.first { $0.id == model.selectedSessionID } ?? module.rows[0]
             VStack(alignment: .leading, spacing: 10) {

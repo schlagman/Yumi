@@ -80,7 +80,7 @@ extension ModuleSnapshot {
         switch id {
         case "claude-code":       return "terminal"
         case "agenda":            return "calendar"
-        case "notes":             return "note.text"
+        case "notes":             return "checklist"
         case "focus":             return "timer"
         case "music", "musique":  return "music.note"
         case "weather", "meteo":  return "sun.max"

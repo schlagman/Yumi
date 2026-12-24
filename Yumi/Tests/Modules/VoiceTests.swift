@@ -57,16 +57,11 @@ import Foundation
                                       ([tomorrow], .granted, date(19))] {
             result.append(AgendaSummary.snapshot(events: events, access: access, now: now, calendar: calendar))
         }
-        // Notes and reminders.
-        let late = ReminderItem(id: "1", title: "Appeler Léa", due: date(9), hasTime: true)
-        let soon = ReminderItem(id: "2", title: "Envoyer le devis", due: date(16), hasTime: true)
-        let today = ReminderItem(id: "3", title: "Courses", due: date(0), hasTime: false)
-        let old = ReminderItem(id: "4", title: "Impôts", due: date(0, day: 0), hasTime: false)
-        let undated = ReminderItem(id: "5", title: "Un jour", due: nil, hasTime: false)
-        for reminders in [[], [late], [soon, today], [old, late, soon], [undated]] {
-            result.append(NotesSummary.snapshot(notes: ["Idée : mode nuit"], reminders: reminders, remindersAccess: .granted, now: date(10), calendar: calendar))
+        // The to-do.
+        let call = TodoItem(text: "Appeler Léa", added: date(9))
+        for tasks in [[], [call], [call, TodoItem(text: "Courses", added: nil)]] {
+            result.append(NotesSummary.snapshot(tasks: tasks))
         }
-        result.append(NotesSummary.snapshot(notes: [], reminders: [], remindersAccess: .notDetermined, now: date(10), calendar: calendar))
         // Focus, through a whole session.
         var timer = FocusTimer()
         result.append(timer.snapshot(now: date(10)))
@@ -146,7 +141,7 @@ import Foundation
         // A title Yumi writes himself is a sentence; a track title or a temperature is not his.
         for snapshot in snapshots where snapshot.id != "music" {
             #expect(snapshot.title.count <= 90, "\(snapshot.title)")
-            #expect(snapshot.title.last.map { ".?".contains($0) } == true || snapshot.id == "notes", "\(snapshot.id) : \(snapshot.title)")
+            #expect(snapshot.title.last.map { ".?".contains($0) } == true, "\(snapshot.id) : \(snapshot.title)")
         }
     }
 
