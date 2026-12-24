@@ -8,6 +8,7 @@ struct SimplePlanner: AgentPlanner {
 
     var parser = SimpleRequestParser()
     /// Where a task goes: Reminders, or Notion when the person chose it (Réglages > Général).
+    /// Yumi's local list has no tool: a task asked in words goes to Reminders then.
     var taskDestination: @Sendable () -> (QuickTaskDestination, base: String?) = { (QuickTaskDestination.stored(), nil) }
 
     var name: String { Self.engineName }
@@ -40,7 +41,7 @@ struct SimplePlanner: AgentPlanner {
             var arguments: ToolArguments = ["title": .string(draft.title)]
             if let date = draft.dateArgument { arguments["date"] = .string(date) }
             switch destination {
-            case .reminders:
+            case .reminders, .local:
                 return (loc("Ajouter « \(draft.title) » à Rappels"), "add_reminder", arguments)
             case .notion:
                 if let base { arguments["base"] = .string(base) }

@@ -327,29 +327,30 @@ private struct SessionsTile: View {
     }
 }
 
-// MARK: - A note: a small yellow sheet
+// MARK: - The to-do: its first tasks, as bullets
 
 private struct NoteTile: View {
     let module: ModuleSnapshot
     let large: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(module.title)
-                .font(IslandTheme.text(11.5, .bold))
-                .foregroundStyle(Color(hex: "#3B2F00"))
-                .lineLimit(1)
-            Text(module.subtitle)
-                .font(IslandTheme.text(11))
-                .foregroundStyle(Color(hex: "#5A4A10"))
-                .lineLimit(large ? 4 : 1)
+        VStack(alignment: .leading, spacing: 4) {
+            if module.rows.isEmpty {
+                Text(module.title).font(IslandTheme.text(12, .semibold)).foregroundStyle(IslandTheme.fg).lineLimit(1)
+                Text(module.subtitle).font(IslandTheme.text(11)).foregroundStyle(IslandTheme.muted).lineLimit(1)
+            } else {
+                ForEach(module.rows.prefix(large ? 4 : 3)) { row in
+                    Text(verbatim: "• \(row.title)")
+                        .font(IslandTheme.text(12, .medium))
+                        .foregroundStyle(IslandTheme.fg)
+                        .lineLimit(1)
+                }
+                if module.rows.count > (large ? 4 : 3) {
+                    Text(loc("et \(module.rows.count - (large ? 4 : 3)) autres")).font(IslandTheme.text(11)).foregroundStyle(IslandTheme.muted)
+                }
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, large ? 8 : 5)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: "#F7D774")))
-        .rotationEffect(.degrees(-1.2))
-        .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
