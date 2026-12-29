@@ -38,13 +38,20 @@ final class LockScreenMusic {
     }
 
     private static func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // The island's panel: a click lands on the bar or a button at once, and the keyboard stays
+        // with the password field (only a text field would take it)
+        // As wide as a video's thumbnail and its shadow
+        let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 420),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.becomesKeyOnlyIfNeeded = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.isReleasedWhenClosed = false
-        panel.level = .screenSaver
+        // The shield's own level, where other apps put the lock-screen controls that answer: at the
+        // screen saver's level the card showed above the lock screen, but its bar did not answer
+        panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: LockScreenMusicView(state: .shared))
         return panel
     }
@@ -78,6 +85,7 @@ private struct LockScreenSpace {
         return LockScreenSpace(connection: connection, space: space, addWindows: unsafeBitCast(add, to: AddWindows.self))
     }
 
+    @MainActor
     func add(_ window: NSWindow) {
         _ = addWindows(connection, space, [NSNumber(value: window.windowNumber)] as CFArray, 7)
     }
@@ -89,15 +97,26 @@ private struct LockScreenMusicView: View {
     @ObservedObject var state: AppState
     /// Where the finger is on the playback bar, while it moves it.
     @State private var dragging: Double?
+    /// The cover's colours the line sung is painted with; white for a grey cover or none.
+    @State private var lyricColors: [Color] = [.white]
 
     var body: some View {
         VStack(spacing: 14) {
             if let music = state.modules.first(where: { $0.id == "music" }), let live = music.live {
                 cover(music)
+                    // A track skipped, the next one loading
+                    .opacity(music.leaving ? 0.45 : 1)
+                    .animation(.islandEase(0.25), value: music.leaving)
+                    // Read again only when the cover changes, not at each second of the track
+                    .task(id: music.artwork) {
+                        let colors = music.artwork.map(MusicArtwork.colors) ?? []
+                        lyricColors = colors.isEmpty ? [.white] : colors.map { Color(hex: $0) }
+                    }
                 card(music, live: live)
                 if let line = music.lyrics.first {
                     Text(verbatim: line)
                         .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(LinearGradient(colors: lyricColors, startPoint: .leading, endPoint: .trailing))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .shadow(color: .black.opacity(0.45), radius: 6)
@@ -110,15 +129,19 @@ private struct LockScreenMusicView: View {
     }
 
     private func cover(_ music: ModuleSnapshot) -> some View {
-        ZStack {
+        let image = music.artwork.flatMap(NSImage.init(data:))
+        let ratio = image?.coverRatio ?? 1
+        // 200 points tall, a video's thumbnail too: 356 points wide in 16:9, wider than the card
+        let width = 200 * ratio
+        return ZStack {
             Color.white.opacity(0.12)
-            if let image = music.artwork.flatMap(NSImage.init(data:)) {
+            if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: "music.note").font(.system(size: 54)).foregroundStyle(Color.white.opacity(0.7))
             }
         }
-        .frame(width: 200, height: 200)
+        .frame(width: width, height: width / ratio)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
     }
@@ -130,6 +153,8 @@ private struct LockScreenMusicView: View {
                     Text(verbatim: music.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     Text(verbatim: music.subtitle).font(.system(size: 13)).opacity(0.65).lineLimit(1)
                 }
+                .opacity(music.leaving ? 0.45 : 1)
+                .animation(.islandEase(0.25), value: music.leaving)
                 Spacer(minLength: 0)
                 Image(systemName: "waveform")
                     .font(.system(size: 15, weight: .semibold))
@@ -138,38 +163,18 @@ private struct LockScreenMusicView: View {
             }
             if let progress = music.progress {
                 VStack(spacing: 4) {
-                    GeometryReader { geometry in
-                        let fraction = dragging ?? min(max(progress.fraction, 0), 1)
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(Color.white.opacity(0.9))
-                                .frame(width: geometry.size.width * fraction)
-                        }
-                        .frame(height: dragging == nil ? 4 : 7)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                        // A click or a drag along the bar moves in the track, once the finger is lifted
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { dragging = min(max($0.location.x / geometry.size.width, 0), 1) }
-                            .onEnded { value in
-                                let fraction = min(max(value.location.x / geometry.size.width, 0), 1)
-                                NotificationCenter.default.post(name: .musicSeek, object: nil, userInfo: ["fraction": fraction])
-                                dragging = nil
-                            })
-                        .animation(.easeOut(duration: 0.15), value: dragging == nil)
-                    }
-                    .frame(height: 16)
-                    .accessibilityElement()
-                    .accessibilityLabel(loc("Position dans le morceau"))
-                    .accessibilityValue(progress.leading)
+                    GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 5)
+                        .frame(height: 16)
                     HStack {
-                        Text(verbatim: progress.leading)
+                        Text(verbatim: progress.leading(dragging: dragging))
                         Spacer()
                         Text(verbatim: progress.trailing)
                     }
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .opacity(0.65)
                 }
+                // A click or a drag along the bar or its times moves in the track, once the finger is lifted
+                .seeking(progress, dragging: $dragging)
             }
             // No controls: Yumi cannot drive this player, so no buttons either
             if !live.controls.isEmpty {
@@ -184,8 +189,14 @@ private struct LockScreenMusicView: View {
         }
         .padding(14)
         .frame(width: 280)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.18)))
+        // Glass like the lock screen's own widgets, a little dark for the white text
+        .glass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: .black.opacity(0.2), fallback: .black.opacity(0.35))
+        .overlay {
+            // Liquid Glass draws its own edge
+            if #available(macOS 26, *) {} else {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.18))
+            }
+        }
     }
 
     private func button(_ symbol: String, label: String, action: String) -> some View {

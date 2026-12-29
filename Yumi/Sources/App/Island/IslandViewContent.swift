@@ -150,28 +150,7 @@ struct IslandOpenLayer: View {
             // The to-do: written and ticked here, always in Yumi's own list
             HStack(alignment: .top, spacing: 14) { YumiSlot(width: 52); QuickTaskActivity(board: .todo) }
         } else if let module, module.id == IslandModel.agentModuleID, !module.rows.isEmpty {
-            let chosen = module.rows.first { $0.id == model.selectedSessionID } ?? module.rows[0]
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 14) {
-                    YumiSlot(width: 70)
-                    SessionLive(row: chosen, journal: ClaudeSessionJournals.shared.journal(chosen.id))
-                }
-                HStack(spacing: 6) {
-                    // The other sessions: a click shows theirs here, it does not leave Yumi
-                    FlowLayout(spacing: 6) {
-                        ForEach(module.rows.filter { $0.id != chosen.id }) { row in
-                            SessionPill(row: row) {
-                                withAnimation(.islandSpring(0.4)) { model.selectedSessionID = row.id }
-                                IslandActions.tap()
-                            }
-                        }
-                    }
-                    if let action = chosen.action {
-                        TextButton(label: chosen.actionLabel ?? loc("Ouvrir le terminal")) { IslandActions.row(IslandModel.agentModuleID, action) }
-                            .fixedSize()
-                    }
-                }
-            }
+            AgentsSheet(rows: module.rows)
         } else if let module, module.id == IslandModel.agentModuleID, IslandModel.isBusy(state.effectiveState) {
             HStack(spacing: 14) { YumiSlot(width: 64); WorkingActivity(state: state, model: model) }
         } else if let module, module.id == "gmail" {

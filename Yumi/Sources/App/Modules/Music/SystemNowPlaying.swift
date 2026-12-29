@@ -39,6 +39,14 @@ struct SystemNowPlaying: Decodable, Equatable, Sendable {
         try? JSONDecoder().decode(SystemNowPlaying.self, from: Data(answer.utf8))
     }
 
+    /// True when `next` names no song after `previous` named one: between two songs a browser says,
+    /// for half a second to a second and a half, that it plays a song without a title, or that
+    /// nothing plays. A pause keeps its title.
+    static func isBetweenSongs(_ next: SystemNowPlaying?, after previous: SystemNowPlaying?) -> Bool {
+        let named = { (now: SystemNowPlaying?) in now?.title?.trimmingCharacters(in: .whitespaces).isEmpty == false }
+        return named(previous) && !named(next)
+    }
+
     /// True when it is `app` (or one of its helpers, which name it as their parent) that plays.
     func isFrom(_ app: String) -> Bool { bundle == app || parent == app }
 

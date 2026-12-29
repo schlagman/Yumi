@@ -31,9 +31,11 @@ final class MusicModule: YumiModule {
 
     var snapshot: ModuleSnapshot {
         let now = Date()
-        return MusicSummary.snapshot(playing, canControl: Self.canControl,
-                                     pausedFor: pausedAt.map { now.timeIntervalSince($0) },
-                                     position: clock?.position(at: now), artwork: artwork, lyrics: lyrics)
+        var snapshot = MusicSummary.snapshot(playing, canControl: Self.canControl,
+                                             pausedFor: pausedAt.map { now.timeIntervalSince($0) },
+                                             position: clock?.position(at: now), artwork: artwork, lyrics: lyrics)
+        snapshot.leaving = betweenSongs != nil
+        return snapshot
     }
 
     // MARK: Lifecycle
@@ -85,17 +87,26 @@ final class MusicModule: YumiModule {
     private var browserTabs: [String: [BrowserTab]] = [:]
     /// What macOS said was playing at its last change, watched while Dia plays.
     private var systemNowPlaying: SystemNowPlaying?
+    /// What macOS said since it stopped naming the song, and the wait before it is believed.
+    private var untitledNowPlaying: SystemNowPlaying?
+    private var betweenSongs: Task<Void, Never>?
     #if !APPSTORE
     private let nowPlayingWatch = SystemNowPlaying.Watch()
     #endif
     /// The tab address the cover was looked for from, or the cover macOS gave for it.
     private var artworkFrom: String?
     private var systemArtworkShown: Data?
+    /// The larger cover shown over macOS's for the current track (its video's thumbnail, or Apple's).
+    private var largeArtwork: Data?
+    /// The track whose cover was last looked up in Apple's catalog.
+    private var catalogSearched: NowPlaying?
     /// The browsers asked for their tabs right now, and those that refused Yumi.
     private var askingTabs: Set<String> = []
     private var tabsRefused: Set<String> = []
     /// The tab each player was read from at the last look, for its cover and to move in its video.
     private var tabOf: [MusicPlayer: BrowserTab] = [:]
+    /// The video last found in the browser's history, for a pinned YouTube tab.
+    private var historyFound: BrowserTab?
     private var seekObserver: NSObjectProtocol?
 
     #if !APPSTORE
@@ -147,7 +158,7 @@ final class MusicModule: YumiModule {
                 }
                 // What macOS says it plays, whatever the window in front
                 if let system = systemNowPlaying, system.isFrom(id), let title = system.title?.nonEmptyTrimmed {
-                    let tab = BrowserTab.playing(title, among: browserTabs[id] ?? [])
+                    let tab = BrowserTab.playing(title, among: browserTabs[id] ?? []) ?? historyTab(title, browser: id)
                     let player: MusicPlayer = tab.map { $0.isMusic ? .youtubeMusic : .youtube } ?? .web
                     if found[player] == nil {
                         // A YouTube video keeps its title whole, as from a window: its channel is not an artist
@@ -203,8 +214,20 @@ final class MusicModule: YumiModule {
         for player in Set(titled.keys).subtracting(found.keys) { receive(.stopped(player)) }
         for (_, track) in found where titled[track.player] != track { receive(.track(track)) }
         titled = found
-        // The cover macOS gives, else the tab's once it went on to another song
-        if !showSystemArtwork(), let playing, let tab = tabOf[playing.player], tab.address != artworkFrom { fetchArtwork(playing) }
+        // The cover macOS gives, then the tab's, larger, once it went on to another song
+        showSystemArtwork()
+        if let playing, let tab = tabOf[playing.player], tab.address != artworkFrom { fetchArtwork(playing) }
+    }
+
+    /// The video titled `title` from `browser`'s history, while one of its YouTube tabs answers no
+    /// video (a pinned tab gives its pinned address): its thumbnail is then the cover, as for any tab.
+    private func historyTab(_ title: String, browser: String) -> BrowserTab? {
+        guard browserTabs[browser]?.contains(where: { !$0.isMusic && MusicArtwork.videoID(in: $0.address) == nil }) == true else { return nil }
+        if let historyFound, historyFound.title == title { return historyFound }
+        guard let userData = BrowserTab.userData(of: browser),
+              let address = BrowserTab.historyVideo(titled: title, userData: userData) else { return nil }
+        historyFound = BrowserTab(title: title, address: address)
+        return historyFound
     }
 
     private static func windowTitles(of pid: pid_t) -> [String] {
@@ -219,17 +242,41 @@ final class MusicModule: YumiModule {
         }
     }
 
-    /// Shows the cover macOS gave with the track it says Dia plays. False when it gave none for it.
+    /// Shows the cover macOS gave with the track it says Dia plays. False when it gave none for it,
+    /// and for a video whose tab is known: Dia gives macOS 150 pixels, its thumbnail is downloaded
+    /// instead. A YouTube Music song's replaces it once it proves the same picture (`fetchArtwork`).
     @discardableResult
     private func showSystemArtwork() -> Bool {
         guard let playing, let browser = titledIn[playing.player], BrowserTab.browsers.contains(browser),
+              playing.player != .youtube || tabOf[.youtube].flatMap({ MusicArtwork.videoID(in: $0.address) }) == nil,
               let system = systemNowPlaying, system.isFrom(browser), system.title?.nonEmptyTrimmed == playing.title,
               let cover = system.artwork else { return false }
         guard cover != systemArtworkShown else { return true }
         systemArtworkShown = cover
-        artwork = MusicArtwork.thumbnail(cover)
+        // A larger cover already shown stays when it is this picture: macOS may give it again, or after it
+        if let largeArtwork, MusicArtwork.looksAlike(largeArtwork, cover) { return true }
+        largeArtwork = nil
+        artwork = MusicArtwork.thumbnail(cover, square: playing.player == .youtubeMusic)
         onChange?()
+        if playing.player == .youtubeMusic, tabOf[.youtubeMusic].flatMap({ MusicArtwork.videoID(in: $0.address) }) == nil {
+            searchCatalog(playing, like: cover)
+        }
         return true
+    }
+
+    /// A YouTube Music song played from the bar at the bottom: its tab gives no address, so its cover
+    /// is looked up in Apple's catalog by its artist and title, once per song, when the person turned
+    /// it on. Shown only if it is the picture macOS gave.
+    private func searchCatalog(_ track: NowPlaying, like cover: Data) {
+        guard UserDefaults.standard.bool(forKey: MusicArtwork.catalogKey), catalogSearched?.isSameTrack(as: track) != true else { return }
+        catalogSearched = track
+        Task { @MainActor [weak self] in
+            guard let large = await MusicArtwork.catalogCover(artist: track.artist, title: track.title, like: cover),
+                  let self, self.playing?.isSameTrack(as: track) == true, self.largeArtwork == nil else { return }
+            self.largeArtwork = large
+            self.artwork = large
+            self.onChange?()
+        }
     }
 
     /// Asks `browser` for its YouTube tabs, for the next look. The first time may show the
@@ -263,8 +310,29 @@ final class MusicModule: YumiModule {
             var now = now
             // macOS gives the same song a moment without its cover: keep it, no blink
             if now?.artwork == nil, let previous = self.systemNowPlaying, previous.title == now?.title { now?.artwork = previous.artwork }
+            // Between two songs Dia names none, then says nothing plays, up to a second and a half: the last one stays, no blink
+            if SystemNowPlaying.isBetweenSongs(now, after: self.systemNowPlaying) {
+                self.untitledNowPlaying = now
+                guard self.betweenSongs == nil else { return }
+                self.betweenSongs = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, let self else { return }
+                    self.betweenSongs = nil
+                    self.systemNowPlaying = self.untitledNowPlaying
+                    self.lookAtTitles()
+                    self.onChange?()
+                }
+                // The song shown paler at once: the press is seen while the next one loads
+                self.onChange?()
+                return
+            }
+            let wasBetween = self.betweenSongs != nil
+            self.betweenSongs?.cancel()
+            self.betweenSongs = nil
             self.systemNowPlaying = now
             self.lookAtTitles()
+            // No longer paler, even when the same song comes back
+            if wasBetween { self.onChange?() }
         }
     }
 
@@ -296,9 +364,14 @@ final class MusicModule: YumiModule {
         nowPlayingWatch.stop()
         #endif
         systemNowPlaying = nil
+        betweenSongs?.cancel()
+        betweenSongs = nil
         artworkFrom = nil
         systemArtworkShown = nil
+        largeArtwork = nil
+        catalogSearched = nil
         tabOf = [:]
+        historyFound = nil
         if let seekObserver { NotificationCenter.default.removeObserver(seekObserver) }
         seekObserver = nil
         artwork = nil
@@ -329,6 +402,7 @@ final class MusicModule: YumiModule {
     private func trackChanged() {
         artwork = nil
         systemArtworkShown = nil
+        largeArtwork = nil
         lyrics = []
         guard let playing else { return }
         #if !APPSTORE
@@ -363,21 +437,28 @@ final class MusicModule: YumiModule {
         case .music:   script = "tell application id \"com.apple.Music\" to get raw data of artwork 1 of current track"
         case .spotify: script = "tell application id \"com.spotify.client\" to get artwork url of current track"
         case .youtube, .youtubeMusic:
-            if showSystemArtwork() { return }
+            let shown = showSystemArtwork()
             // Read from the tab: its address is already known
             if let tab = tabOf[track.player] {
                 // The tab still shows the song before: its cover comes once it moves on
                 guard tab.address != artworkFrom else { return }
                 artworkFrom = tab.address
-                guard let url = MusicArtwork.imageURL(from: tab.address, player: track.player) else { return }
+                let urls = MusicArtwork.imageURLs(from: tab.address, player: track.player)
+                guard !urls.isEmpty else { return }
                 Task { @MainActor [weak self] in
-                    guard let download = try? await URLSession.shared.data(from: url) else { return }
-                    guard let self, self.playing?.isSameTrack(as: track) == true, let small = MusicArtwork.thumbnail(download.0) else { return }
-                    self.artwork = small
+                    guard let download = await MusicArtwork.download(urls) else { return }
+                    guard let self, self.playing?.isSameTrack(as: track) == true,
+                          let large = MusicArtwork.thumbnail(download, square: track.player == .youtubeMusic),
+                          // Over macOS's small cover only when it is the same picture: YouTube Music's
+                          // address may still be the song before
+                          self.systemArtworkShown.map({ MusicArtwork.looksAlike(large, $0) }) ?? true else { return }
+                    self.largeArtwork = large
+                    self.artwork = large
                     self.onChange?()
                 }
                 return
             }
+            if shown { return }
             guard let browser = titledIn[track.player], let tab = MusicArtwork.tabScript(browser: browser, title: track.title) else { return }
             script = tab
         default: return
@@ -387,11 +468,11 @@ final class MusicModule: YumiModule {
             Task { @MainActor in
                 var picture = answer.data
                 if track.player != .music {
-                    guard let url = MusicArtwork.imageURL(from: answer.text, player: track.player),
-                          let download = try? await URLSession.shared.data(from: url) else { return }
-                    picture = download.0
+                    guard let download = await MusicArtwork.download(MusicArtwork.imageURLs(from: answer.text, player: track.player)) else { return }
+                    picture = download
                 }
-                guard let self, self.playing?.isSameTrack(as: track) == true, let small = MusicArtwork.thumbnail(picture) else { return }
+                guard let self, self.playing?.isSameTrack(as: track) == true,
+                      let small = MusicArtwork.thumbnail(picture, square: track.player == .youtubeMusic) else { return }
                 self.artwork = small
                 self.onChange?()
             }

@@ -37,6 +37,9 @@ struct ModuleSnapshot: Identifiable, Equatable, Sendable {
     var progress: ModuleProgress? = nil
     /// A small picture the tile can show in place of its icon: the cover of a track. nil without one.
     var artwork: Data? = nil
+    /// True while what it shows is being replaced by what is not known yet (a track skipped, the
+    /// next one loading): the island draws it paler meanwhile.
+    var leaving: Bool = false
     /// Lyrics of the track playing: the line sung now, then the next ones. Empty for most modules.
     var lyrics: [String] = []
     /// Lines the activity view lists under the headline: one Claude Code session each, one pull
@@ -75,11 +78,20 @@ struct ModuleRow: Identifiable, Equatable, Sendable {
     var actionLabel: String? = nil
     /// A count shown next to the state: "3/7" for the tasks of a Claude Code session. nil for none.
     var progress: String? = nil
+    /// How full it is, in percent: the context of a Claude Code session. nil for none.
+    var gauge: Int? = nil
     /// Lines shown when the line is unfolded: the request, the task, the last actions. Empty:
     /// the line does not unfold, a click sends `action` as before.
     var details: [String] = []
     /// A box to tick before the title: sent back with `moduleRowAction` when ticked. nil: none.
     var check: String? = nil
+    /// For an agent's session: who it is ("Claude Code"), where it works (the repository's name,
+    /// or the folder's when it is not one), the branch checked out there, and the model.
+    var agent: String? = nil
+    var place: String? = nil
+    var isRepository = false
+    var branch: String? = nil
+    var model: String? = nil
 }
 
 /// How a line reads at a glance. The island picks the colour.
@@ -104,6 +116,8 @@ struct ModuleProgress: Equatable, Sendable {
     var leading: String
     /// Right label: "3:14".
     var trailing: String
+    /// Seconds the whole bar stands for, when a click or a drag can move in it (a track Yumi drives).
+    var length: TimeInterval? = nil
 }
 
 /// Something happening now, small enough for the folded island.
@@ -168,7 +182,7 @@ extension Notification.Name {
     /// Posted by the first launch with the modules of the profiles the person chose.
     /// userInfo: ["modules": [String]]. Applied only while the modules were never chosen.
     static let profilesChosen = AppIdentity.notification("profilesChosen")
-    /// Posted by the lock screen when its playback bar is moved.
+    /// Posted by the island and the lock screen when a playback bar is moved.
     /// userInfo: ["fraction": Double (0 to 1, of the track's length)]
     static let musicSeek = AppIdentity.notification("musicSeek")
 }

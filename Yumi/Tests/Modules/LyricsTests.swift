@@ -64,12 +64,12 @@ import UniformTypeIdentifiers
     }
 
     @Test func downloadsCoversOnlyFromWhatThePlayerSaid() {
-        #expect(MusicArtwork.imageURL(from: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", player: .youtube)?.absoluteString
-                == "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg")
-        #expect(MusicArtwork.imageURL(from: "http://i.scdn.co/image/ab67\n", player: .spotify)?.absoluteString == "https://i.scdn.co/image/ab67")
-        #expect(MusicArtwork.imageURL(from: "", player: .spotify) == nil)
-        #expect(MusicArtwork.imageURL(from: "", player: .youtubeMusic) == nil)
-        #expect(MusicArtwork.imageURL(from: "https://example.com/a.jpg", player: .music) == nil)
+        #expect(MusicArtwork.imageURLs(from: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", player: .youtube).map(\.absoluteString)
+                == ["https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"])
+        #expect(MusicArtwork.imageURLs(from: "http://i.scdn.co/image/ab67\n", player: .spotify).map(\.absoluteString) == ["https://i.scdn.co/image/ab67"])
+        #expect(MusicArtwork.imageURLs(from: "", player: .spotify).isEmpty)
+        #expect(MusicArtwork.imageURLs(from: "", player: .youtubeMusic).isEmpty)
+        #expect(MusicArtwork.imageURLs(from: "https://example.com/a.jpg", player: .music).isEmpty)
     }
 
     @Test func asksOnlyBrowsersThatShowTheirTabs() {
@@ -82,20 +82,89 @@ import UniformTypeIdentifiers
     }
 
     @Test func makesTheCoverSmall() throws {
-        let context = try #require(CGContext(data: nil, width: 1200, height: 1200, bitsPerComponent: 8, bytesPerRow: 0,
+        // A video's 16:9 thumbnail
+        let context = try #require(CGContext(data: nil, width: 1600, height: 900, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(red: 0.96, green: 0.54, blue: 0.85, alpha: 1)
-        context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        context.fill(CGRect(x: 0, y: 0, width: 1600, height: 900))
         let png = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
         #expect(CGImageDestinationFinalize(destination))
 
-        let small = try #require(MusicArtwork.thumbnail(png as Data))
-        let source = try #require(CGImageSourceCreateWithData(small as CFData, nil))
-        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        #expect(image.width == 256 && image.height == 256)
+        let size = { (data: Data?) throws -> [Int] in
+            let data = try #require(data)
+            let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            return [image.width, image.height]
+        }
+        #expect(try size(MusicArtwork.thumbnail(png as Data)) == [720, 405])
+        #expect(try size(MusicArtwork.thumbnail(png as Data, square: true)) == [405, 405])
         #expect(MusicArtwork.thumbnail(Data("pas une image".utf8)) == nil)
+    }
+
+    /// A PNG painted with one colour per vertical band, from the left.
+    private func cover(_ bands: [(Double, Double, Double)]) throws -> Data {
+        let context = try #require(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let width = 64.0 / Double(bands.count)
+        for (i, band) in bands.enumerated() {
+            context.setFillColor(red: band.0, green: band.1, blue: band.2, alpha: 1)
+            context.fill(CGRect(x: Double(i) * width, y: 0, width: width, height: 64))
+        }
+        let png = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return png as Data
+    }
+
+    private func rgb(_ hex: String) -> [Int] {
+        [1, 3, 5].map { Int(hex.dropFirst($0).prefix(2), radix: 16) ?? -1 }
+    }
+
+    @Test func readsTheColoursOfTheCover() throws {
+        // Red and blue: one of each, both light enough to read
+        let both = MusicArtwork.colors(try cover([(1, 0, 0), (0, 0, 1)])).map(rgb)
+        #expect(both.count == 2)
+        #expect(both.contains { $0[0] > 240 && $0[2] < 110 })
+        #expect(both.contains { $0[2] > 240 && $0[0] < 110 })
+        // One colour only: itself, then a paler shade of it
+        let orange = MusicArtwork.colors(try cover([(1, 0.5, 0)])).map(rgb)
+        #expect(orange.count == 2)
+        #expect(orange[0][2] < orange[1][2])
+        // A grey cover gives none: the line stays white
+        #expect(MusicArtwork.colors(try cover([(0.5, 0.5, 0.5), (0.1, 0.1, 0.1)])).isEmpty)
+        #expect(MusicArtwork.colors(Data("pas une image".utf8)).isEmpty)
+    }
+
+    @Test func tellsTheSameCoverFromAnother() throws {
+        let picture = try cover([(1, 0.5, 0.8), (0.1, 0.1, 0.2), (0.4, 0.6, 1)])
+        // The same picture smaller and as JPEG, as macOS and YouTube give it
+        let small = try #require(MusicArtwork.thumbnail(picture, side: 32))
+        #expect(MusicArtwork.looksAlike(picture, small))
+        // Its bands the other way round, a flat picture and no picture are not it
+        #expect(!MusicArtwork.looksAlike(picture, try cover([(0.4, 0.6, 1), (0.1, 0.1, 0.2), (1, 0.5, 0.8)])))
+        #expect(!MusicArtwork.looksAlike(picture, try cover([(0.5, 0.5, 0.5)])))
+        #expect(!MusicArtwork.looksAlike(picture, Data("pas une image".utf8)))
+    }
+
+    @Test func looksTheCoverUpInApplesCatalog() throws {
+        let search = try #require(MusicArtwork.catalogSearch(artist: "Major Axis", title: "And So, Goodbye"))
+        let items = try #require(URLComponents(url: search, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(search.host == "itunes.apple.com" && search.path == "/search")
+        #expect(items.first { $0.name == "term" }?.value == "Major Axis And So, Goodbye")
+        #expect(items.first { $0.name == "entity" }?.value == "song" && items.first { $0.name == "limit" }?.value == "5")
+        // Its covers 600 pixels wide, in its order; a song without one is skipped
+        let answer = Data("""
+            {"resultCount": 3, "results": [
+              {"trackName": "And So, Goodbye", "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/100x100bb.jpg"},
+              {"trackName": "Sans pochette"},
+              {"trackName": "Autre", "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/c/d.jpg/100x100bb.jpg"}]}
+            """.utf8)
+        #expect(MusicArtwork.catalogCovers(in: answer).map(\.absoluteString) == ["https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/600x600bb.jpg",
+                                                                                 "https://is1-ssl.mzstatic.com/image/thumb/c/d.jpg/600x600bb.jpg"])
+        #expect(MusicArtwork.catalogCovers(in: Data("pas du JSON".utf8)).isEmpty)
     }
 }
 

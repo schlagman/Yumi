@@ -82,7 +82,7 @@ enum ClaudeHookTranslator {
         // Every hook introduces its session: Yumi may have been launched after it started.
         // The store ignores a start it already knows.
         let cwd = payload["cwd"] as? String ?? ""
-        let origin = SessionOrigin(workingDirectory: cwd,
+        var origin = SessionOrigin(workingDirectory: cwd,
                                    hostBundleID: payload["bundle_id"] as? String ?? "",
                                    hostName: payload["term_program"] as? String ?? "",
                                    tty: payload["tty"] as? String ?? "",
@@ -90,6 +90,7 @@ enum ClaudeHookTranslator {
                                    hostSessionID: payload["host_session_id"] as? String ?? "",
                                    hostTitle: SecretMask.mask(payload["host_title"] as? String ?? ""),
                                    parentHostSessionID: payload["host_parent_session_id"] as? String ?? "")
+        origin.model = AgentPlace.model(in: payload)
         return [.sessionStarted(id, agent, title: projectName(forDirectory: cwd)),
                 .sessionLocated(id, origin)] + specific
     }
@@ -106,6 +107,9 @@ enum ClaudeHookTranslator {
     }
 
     static func projectName(forDirectory directory: String) -> String {
+        // The Claude app runs a session started without a folder in a scratch folder named after
+        // the day ("scratch-2026-11-19-d3e6c3"): until the app gives it a title, it is a new discussion.
+        if directory.contains("/Claude/scratch-workspaces/") { return loc("Nouvelle discussion") }
         let name = URL(fileURLWithPath: directory).lastPathComponent
         return directory.isEmpty || name.isEmpty || name == "/" ? "Session" : name
     }

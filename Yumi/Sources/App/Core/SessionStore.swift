@@ -27,10 +27,12 @@ enum SessionReducer {
             sessions.removeValue(forKey: id)
 
         case .sessionLocated(let id, var origin):
-            // The hook reads the Claude app's title only on its rare events: the others keep it.
+            // The hook reads the Claude app's title only on its rare events: the others keep it,
+            // and a hook that does not name the model keeps the one already known.
             if let known = sessions[id]?.origin {
                 if origin.hostTitle.isEmpty { origin.hostTitle = known.hostTitle }
                 if origin.parentHostSessionID.isEmpty { origin.parentHostSessionID = known.parentHostSessionID }
+                if origin.model == nil { origin.model = known.model }
             }
             sessions[id]?.origin = origin
 

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         setupMenuBarItem()
         setupIsland()
+        MacVitalsMonitor.shared.start()
     }
 
     // MARK: - Quitting (Contracts/AppLifecycle.swift)
@@ -287,6 +288,7 @@ final class YumiCore {
             if state.userName != book.name { state.userName = book.name }
         }
         let claudeCode = ClaudeCodeModule(onShow: { mirror.show() },
+                                          onClose: { [ingress] in ingress.post(.sessionEnded($0)) },
                                           hooksMissing: { EngineFactory.hasClaudeCode && !HookServer.hooksInstalled() },
                                           onInstallHooks: { IslandActions.openSettings(.claudeCode) })
         let agenda = AgendaModule()
@@ -336,6 +338,8 @@ final class YumiCore {
                 switch action {
                 case .takeBreak:   focus.takeBreak()
                 case .openSession: ClaudeTaskMirror.openSession()
+                case .openRoutine:
+                    NotificationCenter.default.post(name: .moduleAction, object: nil, userInfo: ["module": "routines", "action": "primary"])
                 }
             }), defaults: initiativeDefaults)
         // The chat answers through Claude Code: its module tells the folded island what it is doing.
@@ -344,8 +348,16 @@ final class YumiCore {
             .map(ChatAnnouncement.init)
             .removeDuplicates()
             .sink { [weak claudeCode] in claudeCode?.announceChat($0) }
+        // The Claude app's files are out of the App Store sandbox's reach: no routines there.
+        #if APPSTORE
+        let routines: [any YumiModule] = []
+        #else
+        let routines: [any YumiModule] = [RoutinesModule(onTrouble: { [initiative] name, failed in
+            initiative.notice(.routine(name: name, failed: failed))
+        })]
+        #endif
         modules = ModuleRegistry(
-            modules: [
+            modules: ([
                 claudeCode,
                 agenda,
                 notes,
@@ -381,7 +393,7 @@ final class YumiCore {
                         initiative.notice(.mail(from: mail.from, subject: mail.subject, count: count))
                     },
                     onConnect: { NotificationCenter.default.post(name: .openFullSettings, object: SettingsPage.modules) }),
-            ],
+            ] as [any YumiModule]) + routines,
             onPublish: { snapshots in
                 state.modules = snapshots
                 Self.trace(snapshots)

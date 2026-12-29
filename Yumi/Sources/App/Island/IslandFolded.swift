@@ -83,6 +83,9 @@ struct IslandCompactLayer: View {
 
                 FoldedLine(moduleID: module.id, text: live.text)
                     .frame(width: content.textSlot(ear: ear), height: height)
+                    // A track skipped, the next one loading
+                    .opacity(module.leaving ? 0.45 : 1)
+                    .animation(.islandEase(0.25), value: module.leaving)
 
                 if !content.controls.isEmpty {
                     HStack(spacing: IslandConst.foldedControlGap) {

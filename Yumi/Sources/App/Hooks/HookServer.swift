@@ -122,13 +122,15 @@ final class HookServer: @unchecked Sendable {
 
         // What the session is working on, for the module's details. Read here, off the main thread:
         // a Stop reads the end of the session's transcript, on this Mac only.
-        if let note = SessionNote.from(payload, lastMessage: { path in
-            SessionText.readTail(path).flatMap(SessionText.lastAssistantText(transcript:))
-        }) {
+        if let note = SessionNote.from(payload, transcript: { SessionText.readTail($0) }) {
             Task { @MainActor in ClaudeSessionJournals.shared.apply(note) }
         }
 
         if eventName == "PermissionRequest" {
+            // A connector whose approval only the Claude app gives: learnt before the card is drawn.
+            if (payload["tool_name"] as? String)?.hasPrefix("mcp__") == true, let path = payload["transcript_path"] as? String {
+                ConnectorApprovals.learn(fromTranscript: path)
+            }
             // Hold fd open: Claude Code waits for our decision (up to 120s)
             let requestID = UUID().uuidString
             let events = ClaudeHookTranslator.events(for: payload, requestID: requestID)
@@ -968,6 +970,12 @@ final class ClaudeTaskMirror {
         return openSession(featuredID.value)
     }
 
+    /// The session a dropped file can be given to: the one the pill shows. Nil when none runs.
+    static var fileTarget: SessionOrigin? {
+        guard let featuredID, let origin = origins[featuredID], SessionHost.bundleID(for: origin) != nil else { return nil }
+        return origin
+    }
+
     /// Opens the island on the Claude Code sessions: on the pending approval if there is one.
     func show() {
         state.setFocus(Self.taskID)
@@ -1012,15 +1020,28 @@ import sys, json, os, socket, subprocess, glob, re
 def claude_app_session(event):
     # The Claude app gives each session an id (local_...) and files it with its title and, for a
     # side session, the session it came from. That file is not documented: anything unexpected
-    # leaves the fields out, and only those two values are read. Never on the frequent tool hooks.
+    # leaves the fields out, and only the title, the parent and the model are read. The frequent tool hooks read the title only.
     sid = os.environ.get('CLAUDE_CODE_HOST_SESSION_ID', '')
     if not re.fullmatch('local_[0-9a-f-]{36}', sid):
         return {}
     found = {'host_session_id': sid}
+    pattern = os.path.expanduser('~/Library/Application Support/Claude/claude-code-sessions/*/*/' + sid + '.json')
     if event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure'):
+        # Only the title, from the head of the file (it sits in the first few KB): cheap enough for
+        # every tool, so a session is named as soon as the app names it, even after Yumi relaunched.
+        try:
+            for path in glob.glob(pattern)[:1]:
+                with open(path, 'rb') as f:
+                    head = f.read(16384).decode('utf-8', 'ignore')
+                start = head.find('"title"')
+                if start >= 0:
+                    title, _ = json.JSONDecoder().raw_decode(head[head.index(':', start) + 1:].lstrip())
+                    if isinstance(title, str) and title.strip():
+                        found['host_title'] = title.strip()[:120]
+        except Exception:
+            pass
         return found
     try:
-        pattern = os.path.expanduser('~/Library/Application Support/Claude/claude-code-sessions/*/*/' + sid + '.json')
         for path in glob.glob(pattern)[:1]:
             if os.path.getsize(path) > 5000000:
                 break
@@ -1029,6 +1050,10 @@ def claude_app_session(event):
             title = card.get('title')
             if isinstance(title, str) and title.strip():
                 found['host_title'] = title.strip()[:120]
+            # The model tells the size of the context window ("[1m]"), for the context gauge.
+            model = card.get('model')
+            if isinstance(model, str) and model.strip():
+                found['host_model'] = model.strip()[:80]
             parent = (card.get('spawnedFrom') or {}).get('sessionId')
             if isinstance(parent, str) and re.fullmatch('local_[0-9a-f-]{36}', parent):
                 found['host_parent_session_id'] = parent

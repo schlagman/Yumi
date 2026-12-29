@@ -204,23 +204,19 @@ struct WaveBars: View {
     }
 }
 
-/// `.prog` and `.times`: the bar of a track or of a timer, with a label at each end.
+/// `.prog` and `.times`: the bar of a track or of a timer, with a label at each end. A track's
+/// bar follows a click or a drag, the time under the pointer on the left.
 struct ActProgress: View {
     let progress: ModuleProgress
+    @State private var dragging: Double?
 
     var body: some View {
-        VStack(spacing: 3) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(.white)
-                        .frame(width: geo.size.width * min(1, max(0, progress.fraction)))
-                        .animation(.linear(duration: 0.5), value: progress.fraction)
-                }
-            }
-            .frame(height: 4)
+        VStack(spacing: 0) {
+            // Ten points for the knob, the bar where the old one was
+            GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 4)
+                .frame(height: 10)
             HStack {
-                Text(progress.leading)
+                Text(progress.leading(dragging: dragging))
                 Spacer()
                 Text(progress.trailing)
             }
@@ -228,7 +224,97 @@ struct ActProgress: View {
             .monospacedDigit()
             .foregroundStyle(IslandTheme.faint)
         }
-        .padding(.top, 5)
+        .padding(.top, 2)
+        // The labels and the space above the bar take the pointer too: a bar 4 points high is hard to catch
+        .seeking(progress, dragging: $dragging)
+    }
+}
+
+/// A playback bar in Liquid Glass: a glass track, its played part in white and, on a bar that
+/// moves, a small glass knob that grows into a clear lens while it is dragged, as Apple's own
+/// sliders do. Before macOS 26, the same shapes in plain white.
+struct GlassBar: View {
+    /// 0 to 1.
+    let fraction: Double
+    var knob = false
+    var dragging = false
+    /// Thickness of the track; the knob is drawn from it.
+    var height: CGFloat = 5
+
+    var body: some View {
+        GeometryReader { geo in
+            let played = geo.size.width * min(max(fraction, 0), 1)
+            let knobHeight = height * (dragging ? 3.4 : 2.4)
+            let knobWidth = knobHeight * (dragging ? 1.6 : 1)
+            ZStack(alignment: .leading) {
+                Color.clear.frame(height: height)
+                    .glass(Capsule(), tint: .white.opacity(0.14), fallback: .white.opacity(0.2))
+                Capsule().fill(.white.opacity(0.92)).frame(width: played, height: height)
+                if knob {
+                    Color.clear.frame(width: knobWidth, height: knobHeight)
+                        .glass(Capsule(), tint: .white.opacity(dragging ? 0.25 : 0.8), fallback: .white)
+                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                        .offset(x: min(max(played - knobWidth / 2, 0), max(geo.size.width - knobWidth, 0)))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            // The bar steps each second; under the pointer it follows at once
+            .animation(dragging ? nil : .linear(duration: 0.5), value: fraction)
+            .animation(.spring(duration: 0.3, bounce: 0.35), value: dragging)
+        }
+    }
+}
+
+extension View {
+    /// Liquid Glass in `shape`, tinted, on macOS 26; before, `fallback` fills the shape.
+    @ViewBuilder func glass(_ shape: some Shape, tint: Color, fallback: Color) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular.tint(tint), in: shape)
+        } else {
+            background(fallback, in: shape)
+        }
+    }
+}
+
+extension View {
+    /// A click or a drag along this view moves in the track `progress` shows: `dragging` follows
+    /// the pointer (0 to 1 of the view's width), and the track goes there once the button is let
+    /// go. Nothing for a bar that cannot be moved (no length).
+    func seeking(_ progress: ModuleProgress, dragging: Binding<Double?>) -> some View {
+        modifier(Seeking(progress: progress, dragging: dragging))
+    }
+}
+
+private struct Seeking: ViewModifier {
+    let progress: ModuleProgress
+    @Binding var dragging: Double?
+    @State private var width: CGFloat = 1
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let length = progress.length {
+            content
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { dragging = fraction(at: $0.location.x) }
+                    .onEnded { seek(to: fraction(at: $0.location.x)) })
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(loc("Position dans le morceau"))
+                .accessibilityValue(progress.leading)
+                // Ten seconds per step
+                .accessibilityAdjustableAction { direction in
+                    seek(to: progress.fraction + (direction == .increment ? 10 : -10) / length)
+                }
+        } else {
+            content
+        }
+    }
+
+    private func fraction(at x: CGFloat) -> Double { Double(min(max(x / width, 0), 1)) }
+
+    private func seek(to fraction: Double) {
+        NotificationCenter.default.post(name: .musicSeek, object: nil, userInfo: ["fraction": min(max(fraction, 0), 1)])
+        dragging = nil
     }
 }
 
@@ -282,13 +368,23 @@ struct TextButton: View {
 
 struct ActRow<Lines: View, Trail: View>: View {
     var trailGap: CGFloat = 10
+    /// A click on the lines (not on a button) goes where the card speaks of: the session itself.
+    var open: (@MainActor () -> Void)?
     @ViewBuilder let lines: () -> Lines
     @ViewBuilder let trail: () -> Trail
 
     var body: some View {
         HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) { lines() }
+            let text = VStack(alignment: .leading, spacing: 3) { lines() }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let open {
+                text.contentShape(Rectangle())
+                    .onTapGesture { open() }
+                    .pointerStyle(.link)
+                    .accessibilityAction(named: loc("Ouvrir la session")) { open() }
+            } else {
+                text
+            }
             HStack(spacing: trailGap) { trail() }
         }
     }
@@ -311,7 +407,7 @@ struct ModuleActivity: View {
         case "focus":             focus
         case "github":            github
         case ScreenTimeSummary.moduleID: ScreenTimeActivity(module: module)
-        case "claude-code" where !module.rows.isEmpty: sessions
+        case "claude-code" where !module.rows.isEmpty, "routines" where !module.rows.isEmpty: sessions
         default:                  common
         }
     }
@@ -336,8 +432,14 @@ struct ModuleActivity: View {
                 ActTitle(text: module.title)
                 if playing { WaveBars(color: module.color) }
             }
+            // A track skipped, the next one loading
+            .opacity(module.leaving ? 0.45 : 1)
+            .animation(.islandEase(0.25), value: module.leaving)
             .riseIn(0)
-            ActSub(text: module.subtitle).riseIn(1)
+            ActSub(text: module.subtitle)
+                .opacity(module.leaving ? 0.45 : 1)
+                .animation(.islandEase(0.25), value: module.leaving)
+                .riseIn(1)
             if let progress = module.progress {
                 ActProgress(progress: progress).riseIn(2)
             }
@@ -465,7 +567,7 @@ struct WorkingActivity: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        ActRow {
+        ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
             ActMeta(color: IslandTheme.blue, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: IslandAgent.doing(state)).riseIn(1)
             ActShimmer(color: IslandTheme.blue).riseIn(2)
@@ -488,8 +590,24 @@ struct AlertActivity: View {
     var body: some View {
         if let request = state.pendingApproval?.agentRequest {
             AgentApprovalCard(request: request, model: model)
+        } else if let approval = state.pendingApproval, ConnectorApprovals.isAppOnly(approval.tool),
+                  let open = ClaudeTaskMirror.openLabel(session: approval.sessionId) {
+            // A connector that takes its approval in the session only: an answer from here would be ignored.
+            ActRow(open: { _ = ClaudeTaskMirror.openSession(approval.sessionId) }) {
+                ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
+                let agent = state.focusTask?.speaker ?? "Claude"
+                let reading = AgentRequestReader.read(tool: approval.tool, command: approval.command)
+                ActTitle(text: loc("\(agent) veut \(reading.action). C'est à valider dans la session."), lines: 2).riseIn(1)
+                ActMono(text: approval.command, color: IslandTheme.amber).riseIn(2)
+                ActSub(text: loc("Ce connecteur n'accepte pas d'accord donné depuis Yumi.")).riseIn(3)
+            } trail: {
+                RoundButton(style: .fill, symbol: "arrow.up.forward", label: open, color: IslandTheme.amber) {
+                    ClaudeTaskMirror.openSession(approval.sessionId)
+                }
+            }
         } else if let approval = state.pendingApproval {
-            ActRow {
+            let host = ClaudeTaskMirror.openLabel(session: approval.sessionId)
+            ActRow(open: host == nil ? nil : { @MainActor in _ = ClaudeTaskMirror.openSession(approval.sessionId) }) {
                 ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
                 let agent = state.focusTask?.speaker ?? "Claude"
                 let shell = ClaudeToolPhrase.label(for: approval.tool) == loc("Exécute")
@@ -504,8 +622,8 @@ struct AlertActivity: View {
                         TextButton(label: loc("Toujours autoriser")) { HookServer.shared.sendApprovalDecision("always", for: approval.requestID) }
                     }
                     // Where the request was made: to read the whole conversation before answering
-                    if let open = ClaudeTaskMirror.openLabel(session: approval.sessionId) {
-                        TextButton(label: open) { ClaudeTaskMirror.openSession(approval.sessionId) }
+                    if let host {
+                        TextButton(label: host) { ClaudeTaskMirror.openSession(approval.sessionId) }
                     }
                 }.riseIn(3)
             } trail: {
@@ -518,7 +636,7 @@ struct AlertActivity: View {
             }
         } else {
             // A question asked in the session: it can only be answered there
-            ActRow {
+            ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
                 ActMeta(color: IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
                 ActTitle(text: state.focusTask?.steps.last ?? loc("\(state.focusTask?.speaker ?? "Claude") a une question pour toi."), lines: 2).riseIn(1)
                 ActSub(text: loc("Il t'attend dans la session.")).riseIn(2)
@@ -589,7 +707,8 @@ struct FinishedActivity: View {
         // what the person refused in it: the agent's answer to the refusal is that last sentence.
         let session = ClaudeTaskMirror.lastFinished
         let refused = session.flatMap { ClaudeTaskMirror.refusals[$0] }
-        ActRow {
+        // The turn that ended, not the session in front of the pill.
+        ActRow(open: session == nil ? nil : { @MainActor in if let session { _ = ClaudeTaskMirror.openSession(session.value) } }) {
             ActMeta(color: refused == nil ? IslandTheme.green : IslandTheme.amber, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: refused.map { loc("Tu as refusé : \($0). Voilà ce qu'il a fait ensuite.") } ?? loc("C'est passé."), lines: 2).riseIn(1)
             if let summary { ActSub(text: summary, lines: 3).riseIn(2) }
@@ -620,7 +739,7 @@ struct ErrorActivity: View {
     @ObservedObject var state: AppState
 
     var body: some View {
-        ActRow {
+        ActRow(open: { IslandActions.openAgent(state.focusTask) }) {
             ActMeta(color: IslandTheme.red, text: IslandAgent.name(state.focusTask)).riseIn(0)
             ActTitle(text: loc("Ça a planté. Tu veux voir où ?")).riseIn(1)
             if let last = state.focusTask?.steps.last {
@@ -641,18 +760,51 @@ struct DropActivity: View {
     @ObservedObject var state: AppState
 
     private var file: DroppedFile? { state.view == .upload ? nil : state.droppedFile }
+    @State private var handed: ClaudeCodeModule.HandOff?
+
+    /// "Claude", "Codex": the agent of the session the pill shows.
+    private var agentSpeaker: String {
+        state.tasks.first(where: { $0.id == ClaudeTaskMirror.taskID })?.speaker ?? "Claude"
+    }
+
+    private var handedLine: String? {
+        switch handed {
+        case .typed:  return loc("C'est dans la session. Ajoute ta consigne et valide.")
+        case .copied: return loc("Chemin copié. Colle-le dans la session avec ⌘V.")
+        case nil:     return nil
+        }
+    }
 
     var body: some View {
         if let file {
             ActRow(trailGap: 8) {
                 ActMeta(color: IslandTheme.blue, text: loc("Bien reçu")).riseIn(0)
                 ActTitle(text: file.name).riseIn(1)
-                ActSub(text: loc("J'en fais quoi ? Je résume, j'envoie ou je range.")).riseIn(2)
+                ActSub(text: handedLine ?? loc("J'en fais quoi ? Je résume, j'envoie ou je range.")).riseIn(2)
             } trail: {
-                RoundButton(style: .tint, symbol: "text.alignleft", label: loc("Résumer"), color: IslandTheme.blue) { IslandActions.summarize() }
+                if let target = ClaudeTaskMirror.fileTarget {
+                    RoundButton(style: .tint, symbol: "arrow.right.doc.on.clipboard", label: loc("Donner à \(agentSpeaker)"),
+                                color: IslandTheme.red) {
+                        Task {
+                            handed = await ClaudeCodeModule.hand(file.url, to: target)
+                            if handed != nil {
+                                SoundEngine.shared.play("send")
+                                IslandModel.shared.pose(.pop)
+                            }
+                        }
+                    }
+                }
+                RoundButton(style: ClaudeTaskMirror.fileTarget == nil ? .tint : .plain, symbol: "text.alignleft", label: loc("Résumer"),
+                            color: IslandTheme.blue) { IslandActions.summarize() }
                 RoundButton(symbol: "paperplane.fill", label: loc("Envoyer")) { IslandActions.sendByMail() }
                 RoundButton(symbol: "tray.and.arrow.down.fill", label: loc("Ranger")) { IslandActions.putAway() }
+                #if !APPSTORE
+                if WebImage.canConvert(fileNamed: file.name) {
+                    RoundButton(symbol: "photo", label: loc("Pour le web")) { IslandActions.webReady() }
+                }
+                #endif
             }
+            .onChange(of: file.name) { handed = nil }
         } else {
             VStack(alignment: .leading, spacing: 3) {
                 ActTitle(text: loc("Donne, je m'en occupe."))

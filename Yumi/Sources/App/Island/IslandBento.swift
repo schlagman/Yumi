@@ -237,21 +237,6 @@ private struct TasksSummary: View {
     }
 }
 
-struct ProgressLine: View {
-    let fraction: Double
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(color).frame(width: geo.size.width * max(0, min(1, fraction)))
-            }
-        }
-        .frame(height: 4)
-    }
-}
-
 /// The large tile when the tab has nothing: Yumi on his own.
 private struct YumiTile: View {
     var body: some View {

@@ -92,6 +92,8 @@ struct SessionOrigin: Equatable, Codable, Sendable {
     var hostTitle: String
     /// The Claude app session this one was started from (a side session). Empty when none.
     var parentHostSessionID: String
+    /// The model the agent runs on, as it names it ("claude-opus-4-5-20251101"). nil when unknown.
+    var model: String? = nil
 
     init(workingDirectory: String = "", hostBundleID: String = "", hostName: String = "",
          tty: String = "", terminalSessionID: String = "",

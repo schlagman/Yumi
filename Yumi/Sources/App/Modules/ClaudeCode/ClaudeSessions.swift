@@ -142,11 +142,12 @@ enum SessionHost {
     ]
 
     /// Bundle identifiers that open a folder as a project rather than as a shell.
-    private static let editorMarkers = ["vscode", "vscodium", "cursor", "windsurf", "dev.zed", "jetbrains", "xcode"]
+    private static let editorMarkers = ["vscode", "vscodium", "cursor", "windsurf", "antigravity", "kiro", "dev.zed", "jetbrains", "xcode"]
 
     /// Code editors whose bundle identifier does not say what they are.
     static let knownEditors = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium.codium",
-                               "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "dev.zed.Zed"]
+                               "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "dev.zed.Zed",
+                               "com.google.antigravity", "dev.kiro.desktop"]
 
     enum Kind: Equatable, Sendable {
         /// A terminal emulator: bringing it forward shows the session.
@@ -184,6 +185,7 @@ enum SessionHost {
         "com.microsoft.VSCode": "VS Code", "com.microsoft.VSCodeInsiders": "VS Code Insiders",
         "com.vscodium.codium": "VSCodium", "com.todesktop.230313mzl4w4u92": "Cursor",
         "com.exafunction.windsurf": "Windsurf", "dev.zed.Zed": "Zed",
+        "com.google.antigravity": "Antigravity", "dev.kiro.desktop": "Kiro",
         "com.anthropic.claudefordesktop": "Claude",
     ]
 
@@ -290,6 +292,14 @@ struct SessionBoard: Equatable, Sendable {
         departed[key] = entry.phase
     }
 
+    /// The person closed the session, or the Claude app archived it: it leaves the list at once,
+    /// without the moment a closed session stays, and comes back only if it does something else.
+    mutating func forget(_ id: String) {
+        let key = SessionID(id)
+        guard let entry = seen.removeValue(forKey: key), !entry.closed else { return }
+        departed[key] = entry.phase
+    }
+
     /// The sessions to list, the ones waiting for something first.
     /// - Parameter journals: what each session is working on (ClaudeSessionJournals), by session id.
     func rows(now: Date = .now, journals: [String: SessionJournal] = [:]) -> [ModuleRow] {
@@ -358,13 +368,16 @@ struct SessionBoard: Equatable, Sendable {
         guard let journal else { return row }
         var row = row
         row.progress = journal.progress
+        row.gauge = journal.context
         row.details = journal.details(now: now)
         switch row.state {
         case .busy:
             if let step = journal.current { row.detail = step.sentence }
             else if let task = journal.currentTask { row.detail = task }
         case .success:
-            if let summary = journal.summary { row.detail = summary }
+            // A full context is worth a compact before the next request, more than the summary.
+            if let context = journal.context, context >= 80 { row.detail = loc("Contexte à \(context) %, pense à /compact") }
+            else if let summary = journal.summary { row.detail = summary }
         default:
             break
         }
@@ -423,6 +436,13 @@ struct SessionBoard: Equatable, Sendable {
                             state: .neutral, label: "", date: entry.since,
                             action: SessionHost.kind(of: session.origin) == nil ? nil : session.id.value)
         row.actionLabel = SessionHost.openLabel(for: session.origin)
+        row.agent = session.agent.name
+        if let place = AgentPlace.place(of: session.origin?.workingDirectory ?? "") {
+            row.place = place.name
+            row.isRepository = place.isRepository
+            row.branch = place.branch
+        }
+        row.model = session.origin?.model.map(AgentPlace.modelName)
         if entry.closed {
             row.state = .success
             row.label = loc("terminée")

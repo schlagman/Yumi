@@ -162,6 +162,8 @@ private struct WeatherTile: View {
 private struct MusicTile: View {
     let module: ModuleSnapshot
     let large: Bool
+    /// Where the pointer is on the playback bar, while it moves it.
+    @State private var dragging: Double?
 
     private var playing: Bool { module.live.map { $0.priority >= ModuleLivePriority.activity } ?? false }
 
@@ -193,12 +195,13 @@ private struct MusicTile: View {
     private func player(lyrics count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                let cover = module.artwork.flatMap(NSImage.init(data:))
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(AngularGradient(colors: [Color(hex: "#F58AD9"), Color(hex: "#8B6CFF"), Color(hex: "#5B8CFF"), Color(hex: "#F58AD9")],
                                           center: .center))
-                    .frame(width: large ? 54 : 40, height: large ? 54 : 40)
+                    .frame(width: (large ? 54 : 40) * (cover?.coverRatio ?? 1), height: large ? 54 : 40)
                     .overlay {
-                        if let cover = module.artwork.flatMap(NSImage.init(data:)) {
+                        if let cover {
                             Image(nsImage: cover).resizable().aspectRatio(contentMode: .fill)
                         } else if playing { WaveBars(color: .white) } else {
                             Image(systemName: "music.note").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
@@ -211,11 +214,19 @@ private struct MusicTile: View {
                     Faint(text: module.subtitle)
                 }
             }
+            // A track skipped, the next one loading
+            .opacity(module.leaving ? 0.45 : 1)
+            .animation(.islandEase(0.25), value: module.leaving)
             if count > 0, !module.lyrics.isEmpty {
                 lyrics(Array(module.lyrics.prefix(count)))
             }
             if let progress = module.progress {
-                ProgressLine(fraction: progress.fraction, color: .white)
+                GlassBar(fraction: dragging ?? progress.fraction, knob: progress.length != nil, dragging: dragging != nil, height: 4)
+                    .frame(height: 4)
+                    // Caught four points above and below the line, without moving what surrounds it
+                    .padding(.vertical, 4)
+                    .seeking(progress, dragging: $dragging)
+                    .padding(.vertical, -4)
             }
             HStack(spacing: 6) {
                 TileButton(symbol: "backward.fill", label: loc("Précédent")) { IslandActions.module(module.id, "previous") }
@@ -226,6 +237,12 @@ private struct MusicTile: View {
             }
         }
     }
+}
+
+extension NSImage {
+    /// How many times wider than tall a cover is drawn: a video's 16:9 thumbnail whole, a
+    /// square or taller picture as a square.
+    var coverRatio: CGFloat { size.height > 0 ? min(max(size.width / size.height, 1), 16 / 9) : 1 }
 }
 
 // MARK: - Focus: the ring and its button

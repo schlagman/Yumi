@@ -353,7 +353,7 @@ enum MusicSummary {
         if let duration = playing?.duration, duration > 0, let position {
             let at = min(duration, max(0, position))
             snapshot.progress = ModuleProgress(fraction: at / duration, leading: FrenchText.trackTime(at),
-                                               trailing: FrenchText.trackTime(duration))
+                                               trailing: FrenchText.trackTime(duration), length: canControl ? duration : nil)
         }
         snapshot.artwork = artwork
         if let position { snapshot.lyrics = Lyrics.around(position, in: lyrics) }
@@ -378,5 +378,13 @@ enum MusicSummary {
         }
         snapshot.live = live(playing, canControl: canControl, pausedFor: pausedFor)
         return snapshot
+    }
+}
+
+extension ModuleProgress {
+    /// The left label, or the time under the pointer while the bar is moved (`dragging`, 0 to 1).
+    func leading(dragging: Double?) -> String {
+        guard let dragging, let length else { return leading }
+        return FrenchText.trackTime(min(max(dragging, 0), 1) * length)
     }
 }
