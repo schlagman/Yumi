@@ -76,10 +76,6 @@ final class KeychainStore: @unchecked Sendable {
         // Semrush: only the free balance request (Settings/SemrushSettings.swift).
         "semrush-api-key",
         "gmail-app-password",
-        // Google Tasks: the person's own OAuth client, and the refresh token.
-        "google-tasks-client-id",
-        "google-tasks-client-secret",
-        "google-tasks-refresh-token",
     ]
 
     /// Keys of the old integrations, removed from Yumi: erased once.
@@ -363,6 +359,11 @@ final class ClaudeService {
             conversationMessages.append(["role": "user", "content": [["type": "text", "text": query]]])
             conversationMessages.append(["role": "assistant", "content": [["type": "text", "text": text]]])
         }
+    }
+
+    /// A past conversation is back on screen: whichever engine answers next knows what was said.
+    func resumeConversation(_ exchanges: [(person: String, yumi: String)]) {
+        for exchange in exchanges { remember(exchange.person, answeredWith: exchange.yumi) }
     }
 
     // MARK: - Chat through Claude Code

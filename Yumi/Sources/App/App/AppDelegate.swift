@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ChatArchiveStore.shared.keep(AppState.shared.chatHistory)
         // A chat answer still being written would leave its Claude Code process behind.
         ClaudeService.shared.clearConversation(remember: false)
     }
@@ -292,7 +293,7 @@ final class YumiCore {
                                           onInstallHooks: { IslandActions.openSettings(.claudeCode) })
         let agenda = AgendaModule()
         let focus = FocusModule()
-        let notes = NotesModule(tasks: { GoogleTasks.credentials(KeychainStore.shared.get) })
+        let notes = NotesModule()
         let weather = WeatherModule()
         let music = MusicModule()
         let notion = NotionModule(api: Self.notionAPI,

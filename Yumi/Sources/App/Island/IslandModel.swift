@@ -102,10 +102,11 @@ final class IslandModel: ObservableObject {
     /// The pseudo module of the work tab that shows the quick task and its list.
     static let tasksID = "tasks"
 
-    /// What the open tab offers, in the person's order: its modules, and the tasks in "Travail".
+    /// What the open tab offers, in the person's order: its modules, and the tasks in "Travail"
+    /// (unless they go to Yumi's own list, which the to-do module shows already).
     func entries(in category: ModuleCategory, modules: [ModuleSnapshot]) -> [String] {
         let ids = modules.filter { $0.tab == category }.map(\.id)
-        return category == .work ? ids + [Self.tasksID] : ids
+        return category == .work && QuickTaskDestination.stored() != .local ? ids + [Self.tasksID] : ids
     }
 
     /// The module of the open tab on screen: the chosen one if it is in the tab, else the first.

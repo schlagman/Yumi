@@ -11,16 +11,6 @@
         }
       }
     },
-    " %@ autres attendent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " %@ others are waiting."
-          }
-        }
-      }
-    },
     " (ou cette session)": {
       "localizations": {
         "en": {
@@ -37,16 +27,6 @@
           "stringUnit": {
             "state": "translated",
             "value": " Done: welcome.txt is waiting for you."
-          }
-        }
-      }
-    },
-    " Un autre attend.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " Another one is waiting."
           }
         }
       }
@@ -2413,26 +2393,6 @@
         }
       }
     },
-    "C'est pour %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It's for %@."
-          }
-        }
-      }
-    },
-    "C'est pour aujourd'hui.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It's for today."
-          }
-        }
-      }
-    },
     "C'est trop risqué : je ne le fais pas.": {
       "localizations": {
         "en": {
@@ -2449,26 +2409,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "It's written. Restart your Claude Code sessions so I can see them."
-          }
-        }
-      }
-    },
-    "C'était pour %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It was for %@."
-          }
-        }
-      }
-    },
-    "C'était prévu avant aujourd'hui.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It was due before today."
           }
         }
       }
@@ -2651,16 +2591,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change…"
-          }
-        }
-      }
-    },
-    "Chaque note que tu gardes avec Yumi devient aussi une tâche de ta liste Google Tasks, et « Tout voir » l'ouvre. Il faut un ID client OAuth à toi (console Google Cloud, type Application de bureau, Google Tasks API activée) : l'ID et le code secret restent dans le trousseau du Mac.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every note you keep with Yumi also becomes a task in your Google Tasks list, and “See all” opens it. It takes an OAuth client ID of your own (Google Cloud console, Desktop app type, Google Tasks API on): the ID and the secret stay in the Mac's keychain."
           }
         }
       }
@@ -3115,16 +3045,6 @@
         }
       }
     },
-    "Code secret du client": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Client secret"
-          }
-        }
-      }
-    },
     "Colle ton jeton d'accès": {
       "localizations": {
         "en": {
@@ -3261,16 +3181,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub contributions"
-          }
-        }
-      }
-    },
-    "Copie un texte, je le garde en note.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy some text, I'll keep it as a note."
           }
         }
       }
@@ -3721,16 +3631,6 @@
         }
       }
     },
-    "En attente du navigateur…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for the browser…"
-          }
-        }
-      }
-    },
     "En automatique, je parle la langue de ton Mac.": {
       "localizations": {
         "en": {
@@ -3901,16 +3801,6 @@
         }
       }
     },
-    "Gardée ici, Google Tasks ne l'a pas prise (%@).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kept here, Google Tasks did not take it (%@)."
-          }
-        }
-      }
-    },
     "GitHub": {
       "localizations": {
         "en": {
@@ -3947,16 +3837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google Gemini (API key)"
-          }
-        }
-      }
-    },
-    "Google Tasks": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Google Tasks"
           }
         }
       }
@@ -4017,16 +3897,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hooks removed."
-          }
-        }
-      }
-    },
-    "ID client OAuth": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OAuth client ID"
           }
         }
       }
@@ -4567,16 +4437,6 @@
         }
       }
     },
-    "La connexion n'a pas abouti.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signing in did not work."
-          }
-        }
-      }
-    },
     "Lecture du solde…": {
       "localizations": {
         "en": {
@@ -4597,16 +4457,6 @@
         }
       }
     },
-    "Pas de retour du navigateur.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The browser did not come back."
-          }
-        }
-      }
-    },
     "Position dans le morceau": {
       "localizations": {
         "en": {
@@ -4617,42 +4467,12 @@
         }
       }
     },
-    "Refusé par Google : %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused by Google: %@."
-          }
-        }
-      }
-    },
     "Rien de consommé depuis ce matin.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Nothing used since this morning."
-          }
-        }
-      }
-    },
-    "Se connecter à Google": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with Google"
-          }
-        }
-      }
-    },
-    "Se déconnecter": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign out"
           }
         }
       }
@@ -4813,16 +4633,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yumi speaks up"
-          }
-        }
-      }
-    },
-    "Sans date.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No date."
           }
         }
       }
@@ -6757,16 +6567,6 @@
         }
       }
     },
-    "Rappel : %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reminder: %@"
-          }
-        }
-      }
-    },
     "Rappels": {
       "localizations": {
         "en": {
@@ -7039,16 +6839,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing yet."
-          }
-        }
-      }
-    },
-    "Rien à garder pour l'instant.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing to keep yet."
           }
         }
       }
@@ -7589,16 +7379,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your key has no free Gemini quota. Check it on aistudio.google.com, or choose another engine in Settings."
-          }
-        }
-      }
-    },
-    "Ta dernière note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your latest note"
           }
         }
       }
@@ -10211,16 +9991,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "where?"
-          }
-        }
-      }
-    },
-    "pas de réponse": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no answer"
           }
         }
       }
@@ -14461,6 +14231,256 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other: your job, in a word"
+          }
+        }
+      }
+    },
+    "Dans Yumi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Yumi"
+          }
+        }
+      }
+    },
+    "Yumi (sur ce Mac)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yumi (on this Mac)"
+          }
+        }
+      }
+    },
+    "Je n'ai pas pu cocher la tâche.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn't tick the task."
+          }
+        }
+      }
+    },
+    "Le raccourci ouvre l'île sur « Nouvelle tâche ». Je garde la tâche dans une liste sur ce Mac (todo.txt, à côté de mes notes) ; cochée, elle disparaît.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shortcut opens the island on “New task”. I keep the task in a list on this Mac (todo.txt, next to my notes); once ticked, it's gone."
+          }
+        }
+      }
+    },
+    "Mes tâches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My tasks"
+          }
+        }
+      }
+    },
+    "Écris une tâche…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a task…"
+          }
+        }
+      }
+    },
+    "Rien à faire pour l'instant.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to do for now."
+          }
+        }
+      }
+    },
+    "Une tâche à faire.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One task to do."
+          }
+        }
+      }
+    },
+    "%lld tâches à faire.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tasks to do."
+          }
+        }
+      }
+    },
+    "Écris ta première tâche.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write your first task."
+          }
+        }
+      }
+    },
+    "et %lld autres": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
+    "‹ La conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‹ The conversation"
+          }
+        }
+      }
+    },
+    "Historique (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History (%lld)"
+          }
+        }
+      }
+    },
+    "Nouvelle conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New conversation"
+          }
+        }
+      }
+    },
+    "Tes conversations passées s'afficheront ici.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your past conversations will show here."
+          }
+        }
+      }
+    },
+    "Reprendre : %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume: %@"
+          }
+        }
+      }
+    },
+    "Oublier cette conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget this conversation"
+          }
+        }
+      }
+    },
+    "Aucune pull request ouverte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open pull request."
+          }
+        }
+      }
+    },
+    "Pull requests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull requests"
+          }
+        }
+      }
+    },
+    "Hier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        }
+      }
+    },
+    "à relire": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to review"
+          }
+        }
+      }
+    },
+    "tests rouges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "checks failed"
+          }
+        }
+      }
+    },
+    "tests en cours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "checks running"
+          }
+        }
+      }
+    },
+    "tests verts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "checks passed"
+          }
+        }
+      }
+    },
+    "Ouvrir sur GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on GitHub"
           }
         }
       }

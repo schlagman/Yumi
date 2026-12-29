@@ -80,7 +80,7 @@ extension ModuleSnapshot {
         switch id {
         case "claude-code":       return "terminal"
         case "agenda":            return "calendar"
-        case "notes":             return "note.text"
+        case "notes":             return "checklist"
         case "focus":             return "timer"
         case "music", "musique":  return "music.note"
         case "weather", "meteo":  return "sun.max"
@@ -149,6 +149,15 @@ enum IslandActions {
     static func talk(seed: String? = nil) {
         IslandModel.shared.chatSeed = seed
         go(.prompt)
+    }
+
+    /// A past conversation comes back on screen; the one on screen goes to the archive.
+    static func resume(_ chat: SavedChat) {
+        newConversation()
+        state.chatHistory = chat.lines.map { ChatMessage(role: $0.mine ? .user : .assistant, content: $0.text) }
+        ClaudeService.shared.resumeConversation(chat.exchanges)
+        ChatArchiveStore.shared.resumedID = chat.id
+        tap()
     }
 
     /// The colour of the island changed in the settings.
@@ -391,6 +400,7 @@ enum IslandActions {
 
     /// A new file or window is a new subject: the conversation starts again with it.
     static func newConversation() {
+        ChatArchiveStore.shared.keep(state.chatHistory)
         ClaudeService.shared.clearConversation()
         state.chatHistory = []
         state.noteMessage = nil
