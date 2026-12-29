@@ -1,0 +1,12 @@
+# Git hooks, set by `mise install`. To skip them once: LEFTHOOK=0 git commit …
+pre-commit:
+  jobs:
+    - name: local links
+      glob: "*.{md,html}"
+      run: mise exec -- lychee --offline --no-progress {staged_files}
+
+pre-push:
+  jobs:
+    - name: unit tests
+      glob: "Yumi/**"  # only when the app changes
+      run: mise run test

@@ -1,0 +1,20 @@
+# The repository's tools, at the same versions everywhere. First time: `mise trust && mise install` (also sets the Git hooks).
+[tools]
+xcodegen = "2.49.1"  # same as .github/workflows/build.yml
+lefthook = "2.3.3"
+lychee = "0.24.2"  # 0.25.0 has no Apple silicon binary
+
+[hooks]
+postinstall = "lefthook install"
+
+[tasks.test]
+description = "Generate the project and run the unit tests"
+dir = "Yumi"
+run = [
+  "xcodegen --quiet",
+  "xcodebuild -scheme Yumi -configuration Debug -quiet test CODE_SIGNING_ALLOWED=NO",
+]
+
+[tasks.links]
+description = "Links of the documents and the site, the web included (network)"
+run = "git ls-files -z '*.md' '*.html' | xargs -0 lychee"  # tracked files only

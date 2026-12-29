@@ -21,6 +21,14 @@ brew install xcodegen
 cd Yumi && xcodegen && open Yumi.xcodeproj
 ```
 
+Or let [mise](https://mise.jdx.dev) install XcodeGen, lychee and lefthook at the versions of `mise.toml`, and set the Git hooks:
+
+```bash
+mise trust && mise install
+```
+
+The hooks check the local links of the Markdown and HTML files you commit, and run the unit tests before a push that touches `Yumi/`. `mise run test` runs the tests by hand, `mise run links` checks every link, the web included. To skip the hooks once: `LEFTHOOK=0 git push`.
+
 The Xcode project and the `Info.plist` files are generated and ignored by git. To change a build setting, a target or a permission text, edit `Yumi/project.yml` and run `xcodegen` again. Never edit the generated files.
 
 ## Build and test
