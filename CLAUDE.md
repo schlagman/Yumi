@@ -14,6 +14,7 @@ Yumi is a native macOS app: a small animated character living in the MacBook not
 - `Yumi/Tests/`: unit tests (Swift Testing). The bundle is not hosted by the app: a file under test is listed in the `YumiTests` target of `project.yml` and must have no dependency on the rest of the app.
 - `scripts/release.sh`: build signed with the Developer ID (team `J5U6R6ZV6K`) and notarized, zipped with the install guides of `release/`. Never run it unless the user asks: with `--publish` it pushes a tag to `estebanbaigts/Yumi` and opens a draft GitHub release. `.github/workflows/release.yml` is a manual fallback (not notarized).
 - `.github/workflows/build.yml`: build and tests on every push.
+- `mise.toml`: tool versions and tasks (`mise run test`, `mise run links`). `lefthook.yml`: Git hooks, local links at commit (`lychee.toml`), unit tests before a push that touches `Yumi/`.
 - Branch `legacy-v0`: the first Yumi attempt (typed event engine, multi-session store, tests). Reference only.
 
 ## Build and test

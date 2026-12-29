@@ -1,0 +1,6 @@
+# Link check: offline at commit (lefthook.yml), complete with `mise run links`.
+include_fragments = "full"  # anchors (#title) too
+exclude_loopback = true  # localhost, in the site's instructions
+exclude = ["^https://github\\.com/[^/]+/[^/]+/stargazers$"]  # GitHub answers 404 without a sign-in
+max_retries = 2
+timeout = 20
