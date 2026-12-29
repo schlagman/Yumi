@@ -67,6 +67,8 @@ import Foundation
         #expect(TerminalTab.typeScript("x", for: SessionOrigin(tty: "/dev/ttys004"), bundleID: TerminalTab.terminal) == nil)
         #expect(TerminalTab.typeScript("x", for: SessionOrigin(), bundleID: TerminalTab.iTerm) == nil)
         #expect(TerminalTab.typeScript("'/a\nb.txt' ", for: iTerm, bundleID: TerminalTab.iTerm) == nil)
+        #expect(TerminalTab.typeScript("'/a\u{3}\u{f}b.txt' ", for: iTerm, bundleID: TerminalTab.iTerm) == nil)
+        #expect(TerminalTab.typeScript("'/a\u{1b}b.txt' ", for: iTerm, bundleID: TerminalTab.iTerm) == nil)
     }
 }
 
