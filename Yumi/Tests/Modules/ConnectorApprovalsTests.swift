@@ -20,7 +20,7 @@ import Foundation
     ].joined(separator: "\n")
 
     @Test func onlyTheCallsTheConnectorRuleSentToTheApp() {
-        #expect(ConnectorApprovals.appOnlyTools(inTranscript: Self.transcript) == ["mcp__sheets__update_values"])
+        #expect(ConnectorApprovals.appOnlyTools(inTranscript: Self.transcript) == ["mcp__sheets__update_values": true, "mcp__sheets__get_values": false])
         #expect(ConnectorApprovals.appOnlyTools(inTranscript: "").isEmpty)
     }
 
@@ -38,5 +38,31 @@ import Foundation
         // Only a transcript file is read
         ConnectorApprovals.learn(fromTranscript: "/dev/stdin", defaults: defaults)
         #expect(defaults.stringArray(forKey: ConnectorApprovals.key) == ["mcp__sheets__update_values"])
+    }
+    @Test func theLatestDecisionWins() {
+        let ruled = #"{"decision":"accept","source":"user_temporary","ruleSource":"mcpServerPolicy"}"#
+        func verdict(_ decisions: String...) -> Bool? {
+            let lines = decisions.enumerated().flatMap { [Self.use("t\($0)", "mcp__figma__upload_assets"), Self.result("t\($0)", $1)] }
+            return ConnectorApprovals.appOnlyTools(inTranscript: lines.joined(separator: "\n"))["mcp__figma__upload_assets"]
+        }
+        // Set to "always allow" since: plan mode asks, and Yumi may answer
+        #expect(verdict(ruled, #"{"decision":"accept","source":"user_temporary","reasonCode":"mode:plan"}"#) == false)
+        #expect(verdict(#"{"decision":"accept","source":"config"}"#, ruled) == true)
+        // A refusal from elsewhere teaches nothing
+        #expect(verdict(ruled, #"{"decision":"reject","reasonType":"hook","source":"hook"}"#) == true)
+        #expect(verdict(#"{"decision":"reject","reasonType":"classifier","source":"config"}"#) == nil)
+    }
+
+    @Test func forgetsAToolTheConnectorNoLongerAsksFor() throws {
+        let suite = "ConnectorApprovalsTests.forgets"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["mcp__figma__upload_assets", "mcp__sheets__get_values"], forKey: ConnectorApprovals.key)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("yumi-\(UUID().uuidString).jsonl")
+        try Self.transcript.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        ConnectorApprovals.learn(fromTranscript: file.path, defaults: defaults)
+        #expect(defaults.stringArray(forKey: ConnectorApprovals.key) == ["mcp__figma__upload_assets", "mcp__sheets__update_values"])
     }
 }
